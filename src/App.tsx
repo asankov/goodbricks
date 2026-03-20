@@ -1,0 +1,962 @@
+import {
+  startTransition,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
+import './App.css'
+import { searchLegoSets } from './lib/legoApi'
+import type {
+  BuildColumnId,
+  BuildItem,
+  LegoCatalogItem,
+  View,
+  WishlistItem,
+  WishlistPriority,
+} from './types'
+
+const STORAGE_KEY = 'lego-tracker.v1'
+
+const BOARD_COLUMNS: Array<{
+  id: BuildColumnId
+  title: string
+  description: string
+}> = [
+  {
+    id: 'todo',
+    title: 'To Do',
+    description: 'Fresh sets waiting for their first brick.',
+  },
+  {
+    id: 'progress',
+    title: 'In Progress',
+    description: 'Builds currently taking over the table.',
+  },
+  {
+    id: 'done',
+    title: 'Done',
+    description: 'Completed builds ready for display duty.',
+  },
+]
+
+const WISHLIST_PRIORITY_LABELS: Record<WishlistPriority, string> = {
+  dreaming: 'Dreaming',
+  'next-up': 'Next Up',
+  'must-have': 'Must Have',
+}
+
+function App() {
+  const [view, setView] = useState<View>(() => getViewFromHash())
+  const [builds, setBuilds] = useState<BuildItem[]>(() => readStoredState().builds)
+  const [wishlist, setWishlist] = useState<WishlistItem[]>(() => readStoredState().wishlist)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchTarget, setSearchTarget] = useState<View>('board')
+  const [draggingId, setDraggingId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!window.location.hash) {
+      window.history.replaceState(null, '', '#board')
+    }
+
+    const handleHashChange = () => {
+      setView(getViewFromHash())
+    }
+
+    window.addEventListener('hashchange', handleHashChange)
+    return () => window.removeEventListener('hashchange', handleHashChange)
+  }, [])
+
+  useEffect(() => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        builds,
+        wishlist,
+      }),
+    )
+  }, [builds, wishlist])
+
+  const trackedBuildNumbers = new Set(builds.map((item) => item.productNumber))
+  const trackedWishlistNumbers = new Set(
+    wishlist.map((item) => item.productNumber),
+  )
+
+  const totalTrackedSets = builds.length + wishlist.length
+  const totalTrackedPieces =
+    builds.reduce((sum, item) => sum + item.pieceCount, 0) +
+    wishlist.reduce((sum, item) => sum + item.pieceCount, 0)
+  const doneCount = builds.filter((item) => item.status === 'done').length
+  const inProgressCount = builds.filter((item) => item.status === 'progress').length
+
+  function navigate(nextView: View) {
+    window.location.hash = nextView === 'board' ? '#board' : '#wishlist'
+    setView(nextView)
+  }
+
+  function openSearch(nextTarget: View) {
+    setSearchTarget(nextTarget)
+    setSearchOpen(true)
+  }
+
+  function addSetToBoard(item: LegoCatalogItem) {
+    setBuilds((current) => {
+      if (current.some((entry) => entry.productNumber === item.productNumber)) {
+        return current
+      }
+
+      return [
+        createBuildItem(item),
+        ...current,
+      ]
+    })
+
+    setSearchOpen(false)
+    navigate('board')
+  }
+
+  function addSetToWishlist(item: LegoCatalogItem) {
+    setWishlist((current) => {
+      if (current.some((entry) => entry.productNumber === item.productNumber)) {
+        return current
+      }
+
+      return [
+        createWishlistItem(item),
+        ...current,
+      ]
+    })
+
+    setSearchOpen(false)
+    navigate('wishlist')
+  }
+
+  function removeBuild(id: string) {
+    setBuilds((current) => current.filter((item) => item.id !== id))
+  }
+
+  function removeWishlistItem(id: string) {
+    setWishlist((current) => current.filter((item) => item.id !== id))
+  }
+
+  function updateBuildNotes(id: string, notes: string) {
+    setBuilds((current) =>
+      current.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              notes,
+              updatedAt: new Date().toISOString(),
+            }
+          : item,
+      ),
+    )
+  }
+
+  function updateWishlistNotes(id: string, notes: string) {
+    setWishlist((current) =>
+      current.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              notes,
+            }
+          : item,
+      ),
+    )
+  }
+
+  function updateWishlistPriority(id: string, priority: WishlistPriority) {
+    setWishlist((current) =>
+      current.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              priority,
+            }
+          : item,
+      ),
+    )
+  }
+
+  function moveBuildToColumn(id: string, status: BuildColumnId) {
+    setBuilds((current) =>
+      current.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              status,
+              updatedAt: new Date().toISOString(),
+            }
+          : item,
+      ),
+    )
+  }
+
+  function sendWishlistItemToBoard(id: string) {
+    const wishlistItem = wishlist.find((item) => item.id === id)
+
+    if (!wishlistItem) {
+      return
+    }
+
+    setBuilds((current) => {
+      if (current.some((item) => item.productNumber === wishlistItem.productNumber)) {
+        return current
+      }
+
+      return [
+        createBuildItem(wishlistItem),
+        ...current,
+      ]
+    })
+    setWishlist((current) => current.filter((item) => item.id !== id))
+    navigate('board')
+  }
+
+  return (
+    <div className="app-shell">
+      <header className="hero-shell">
+        <div className="hero-copy">
+          <span className="eyebrow">Brick by brick dashboard</span>
+          <h1>Track every LEGO build in one cheerful place.</h1>
+          <p className="hero-text">
+            A playful board for your active builds, plus a wishlist page for the
+            sets that still need a spot on the shelf.
+          </p>
+          <div className="hero-actions">
+            <button
+              className="button button-primary"
+              type="button"
+              onClick={() => openSearch('board')}
+            >
+              Add a Build
+            </button>
+            <button
+              className="button button-secondary"
+              type="button"
+              onClick={() => openSearch('wishlist')}
+            >
+              Fill the Wishlist
+            </button>
+          </div>
+        </div>
+
+        <div className="hero-showcase" aria-hidden="true">
+          <div className="brick-card brick-card-red">
+            <span>To Do</span>
+            <strong>{builds.filter((item) => item.status === 'todo').length}</strong>
+          </div>
+          <div className="brick-card brick-card-yellow">
+            <span>In Progress</span>
+            <strong>{inProgressCount}</strong>
+          </div>
+          <div className="brick-card brick-card-blue">
+            <span>Wishlist</span>
+            <strong>{wishlist.length}</strong>
+          </div>
+        </div>
+      </header>
+
+      <section className="summary-strip" aria-label="Project summary">
+        <StatCard label="Tracked sets" value={totalTrackedSets.toString()} />
+        <StatCard
+          label="Pieces on radar"
+          value={new Intl.NumberFormat('en-US').format(totalTrackedPieces)}
+        />
+        <StatCard label="Currently building" value={inProgressCount.toString()} />
+        <StatCard label="Completed" value={doneCount.toString()} />
+      </section>
+
+      <nav className="view-switcher" aria-label="Primary navigation">
+        <button
+          className={`view-tab ${view === 'board' ? 'is-active' : ''}`}
+          type="button"
+          onClick={() => navigate('board')}
+        >
+          Build Board
+        </button>
+        <button
+          className={`view-tab ${view === 'wishlist' ? 'is-active' : ''}`}
+          type="button"
+          onClick={() => navigate('wishlist')}
+        >
+          Wishlist
+        </button>
+      </nav>
+
+      <main className="page-shell">
+        {view === 'board' ? (
+          <section className="panel">
+            <div className="panel-header">
+              <div>
+                <p className="panel-kicker">Kanban-style build flow</p>
+                <h2>Build board</h2>
+                <p className="panel-copy">
+                  Drag sets across the columns or use the quick actions on each
+                  card to mirror how your table really looks.
+                </p>
+              </div>
+              <button
+                className="button button-primary"
+                type="button"
+                onClick={() => openSearch('board')}
+              >
+                Search LEGO sets
+              </button>
+            </div>
+
+            <div className="board-grid">
+              {BOARD_COLUMNS.map((column) => {
+                const items = builds.filter((item) => item.status === column.id)
+                const pieces = items.reduce((sum, item) => sum + item.pieceCount, 0)
+
+                return (
+                  <article
+                    key={column.id}
+                    className={`board-column ${draggingId ? 'is-droppable' : ''}`}
+                    onDragOver={(event) => event.preventDefault()}
+                    onDrop={() => {
+                      if (draggingId) {
+                        moveBuildToColumn(draggingId, column.id)
+                      }
+                      setDraggingId(null)
+                    }}
+                  >
+                    <header className="column-header">
+                      <div>
+                        <h3>{column.title}</h3>
+                        <p>{column.description}</p>
+                      </div>
+                      <div className="column-stats">
+                        <strong>{items.length}</strong>
+                        <span>{pieces} pcs</span>
+                      </div>
+                    </header>
+
+                    {items.length === 0 ? (
+                      <div className="column-empty">
+                        <p>No sets here yet.</p>
+                        <button
+                          className="button button-ghost"
+                          type="button"
+                          onClick={() => openSearch('board')}
+                        >
+                          Add one
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="column-cards">
+                        {items.map((item) => (
+                          <BuildCard
+                            key={item.id}
+                            item={item}
+                            onDragStart={() => setDraggingId(item.id)}
+                            onDragEnd={() => setDraggingId(null)}
+                            onMove={moveBuildToColumn}
+                            onNotesChange={updateBuildNotes}
+                            onRemove={removeBuild}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </article>
+                )
+              })}
+            </div>
+          </section>
+        ) : (
+          <section className="panel">
+            <div className="panel-header">
+              <div>
+                <p className="panel-kicker">Future shelf residents</p>
+                <h2>Wishlist</h2>
+                <p className="panel-copy">
+                  Save the sets you are eyeing, mark the urgent ones, and send
+                  them to the board whenever they finally land at home.
+                </p>
+              </div>
+              <button
+                className="button button-primary"
+                type="button"
+                onClick={() => openSearch('wishlist')}
+              >
+                Add wishlist set
+              </button>
+            </div>
+
+            {wishlist.length === 0 ? (
+              <EmptyState
+                title="Your wishlist is wide open."
+                copy="Search the LEGO catalog and start collecting ideas for your next build spree."
+                actionLabel="Browse LEGO sets"
+                onAction={() => openSearch('wishlist')}
+              />
+            ) : (
+              <div className="wishlist-grid">
+                {wishlist.map((item) => (
+                  <WishlistCard
+                    key={item.id}
+                    item={item}
+                    onPriorityChange={updateWishlistPriority}
+                    onNotesChange={updateWishlistNotes}
+                    onMoveToBoard={sendWishlistItemToBoard}
+                    onRemove={removeWishlistItem}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+      </main>
+
+      <SearchDialog
+        isOpen={searchOpen}
+        target={searchTarget}
+        trackedBuildNumbers={trackedBuildNumbers}
+        trackedWishlistNumbers={trackedWishlistNumbers}
+        onClose={() => setSearchOpen(false)}
+        onAddToBoard={addSetToBoard}
+        onAddToWishlist={addSetToWishlist}
+      />
+    </div>
+  )
+}
+
+interface BuildCardProps {
+  item: BuildItem
+  onDragStart: () => void
+  onDragEnd: () => void
+  onMove: (id: string, status: BuildColumnId) => void
+  onNotesChange: (id: string, notes: string) => void
+  onRemove: (id: string) => void
+}
+
+function BuildCard({
+  item,
+  onDragStart,
+  onDragEnd,
+  onMove,
+  onNotesChange,
+  onRemove,
+}: BuildCardProps) {
+  const currentColumnIndex = BOARD_COLUMNS.findIndex(
+    (column) => column.id === item.status,
+  )
+  const previousColumn = BOARD_COLUMNS[currentColumnIndex - 1]
+  const nextColumn = BOARD_COLUMNS[currentColumnIndex + 1]
+
+  return (
+    <article
+      className="set-card"
+      draggable
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+    >
+      <div className="set-card-image">
+        <img src={item.imageUrl} alt={item.title} loading="lazy" />
+      </div>
+
+      <div className="set-card-body">
+        <div className="set-card-topline">
+          <span className="theme-pill">{item.theme}</span>
+          <span className="set-number">#{item.productNumber}</span>
+        </div>
+
+        <div>
+          <h3>{item.title}</h3>
+          <p className="set-summary">{item.summary}</p>
+        </div>
+
+        <dl className="meta-grid">
+          <div>
+            <dt>Pieces</dt>
+            <dd>{item.pieceCount}</dd>
+          </div>
+          <div>
+            <dt>Age</dt>
+            <dd>{item.ageLabel}</dd>
+          </div>
+          <div>
+            <dt>Launch</dt>
+            <dd>{item.launchYear}</dd>
+          </div>
+          <div>
+            <dt>Added</dt>
+            <dd>{formatDate(item.addedAt)}</dd>
+          </div>
+        </dl>
+
+        <label className="notes-field">
+          <span>Build notes</span>
+          <textarea
+            rows={3}
+            value={item.notes}
+            onChange={(event) => onNotesChange(item.id, event.target.value)}
+            placeholder="Ideas, missing pieces, where you paused..."
+          />
+        </label>
+
+        <div className="card-actions">
+          <div className="inline-actions">
+            {previousColumn ? (
+              <button
+                className="button button-ghost"
+                type="button"
+                onClick={() => onMove(item.id, previousColumn.id)}
+              >
+                Move to {previousColumn.title}
+              </button>
+            ) : null}
+            {nextColumn ? (
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => onMove(item.id, nextColumn.id)}
+              >
+                Move to {nextColumn.title}
+              </button>
+            ) : null}
+          </div>
+          <button
+            className="button button-danger"
+            type="button"
+            onClick={() => onRemove(item.id)}
+          >
+            Remove
+          </button>
+        </div>
+      </div>
+    </article>
+  )
+}
+
+interface WishlistCardProps {
+  item: WishlistItem
+  onPriorityChange: (id: string, priority: WishlistPriority) => void
+  onNotesChange: (id: string, notes: string) => void
+  onMoveToBoard: (id: string) => void
+  onRemove: (id: string) => void
+}
+
+function WishlistCard({
+  item,
+  onPriorityChange,
+  onNotesChange,
+  onMoveToBoard,
+  onRemove,
+}: WishlistCardProps) {
+  return (
+    <article className="wishlist-card">
+      <div className="wishlist-image">
+        <img src={item.secondaryImageUrl} alt={item.title} loading="lazy" />
+      </div>
+
+      <div className="wishlist-body">
+        <div className="set-card-topline">
+          <span className="theme-pill">{item.theme}</span>
+          <span className="set-number">#{item.productNumber}</span>
+        </div>
+
+        <div>
+          <h3>{item.title}</h3>
+          <p className="set-summary">{item.summary}</p>
+        </div>
+
+        <dl className="meta-grid">
+          <div>
+            <dt>Pieces</dt>
+            <dd>{item.pieceCount}</dd>
+          </div>
+          <div>
+            <dt>Age</dt>
+            <dd>{item.ageLabel}</dd>
+          </div>
+          <div>
+            <dt>Launch</dt>
+            <dd>{item.launchYear}</dd>
+          </div>
+          <div>
+            <dt>Saved</dt>
+            <dd>{formatDate(item.addedAt)}</dd>
+          </div>
+        </dl>
+
+        <label className="notes-field">
+          <span>Priority</span>
+          <select
+            value={item.priority}
+            onChange={(event) =>
+              onPriorityChange(item.id, event.target.value as WishlistPriority)
+            }
+          >
+            {Object.entries(WISHLIST_PRIORITY_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="notes-field">
+          <span>Why it is on the list</span>
+          <textarea
+            rows={3}
+            value={item.notes}
+            onChange={(event) => onNotesChange(item.id, event.target.value)}
+            placeholder="Gift idea, display plans, waiting for a sale..."
+          />
+        </label>
+
+        <div className="card-actions">
+          <button
+            className="button button-secondary"
+            type="button"
+            onClick={() => onMoveToBoard(item.id)}
+          >
+            Move to Board
+          </button>
+          <button
+            className="button button-danger"
+            type="button"
+            onClick={() => onRemove(item.id)}
+          >
+            Remove
+          </button>
+        </div>
+      </div>
+    </article>
+  )
+}
+
+interface SearchDialogProps {
+  isOpen: boolean
+  target: View
+  trackedBuildNumbers: Set<string>
+  trackedWishlistNumbers: Set<string>
+  onClose: () => void
+  onAddToBoard: (item: LegoCatalogItem) => void
+  onAddToWishlist: (item: LegoCatalogItem) => void
+}
+
+function SearchDialog({
+  isOpen,
+  target,
+  trackedBuildNumbers,
+  trackedWishlistNumbers,
+  onClose,
+  onAddToBoard,
+  onAddToWishlist,
+}: SearchDialogProps) {
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<LegoCatalogItem[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const searchTimeoutRef = useRef<number | null>(null)
+  const abortControllerRef = useRef<AbortController | null>(null)
+
+  function resetPendingSearch() {
+    if (searchTimeoutRef.current) {
+      window.clearTimeout(searchTimeoutRef.current)
+      searchTimeoutRef.current = null
+    }
+
+    abortControllerRef.current?.abort()
+    abortControllerRef.current = null
+  }
+
+  function handleClose() {
+    resetPendingSearch()
+    onClose()
+  }
+
+  function queueSearch(nextQuery: string) {
+    const trimmedQuery = nextQuery.trim()
+
+    setQuery(nextQuery)
+    resetPendingSearch()
+
+    if (trimmedQuery.length < 2) {
+      setResults([])
+      setLoading(false)
+      setError('')
+      return
+    }
+
+    setLoading(true)
+    setError('')
+
+    searchTimeoutRef.current = window.setTimeout(() => {
+      const abortController = new AbortController()
+      abortControllerRef.current = abortController
+
+      void searchLegoSets(trimmedQuery, abortController.signal)
+        .then((items) => {
+          if (abortController.signal.aborted) {
+            return
+          }
+
+          startTransition(() => {
+            setResults(items)
+          })
+        })
+        .catch((searchError) => {
+          if (abortController.signal.aborted) {
+            return
+          }
+
+          const message =
+            searchError instanceof Error
+              ? searchError.message
+              : 'Could not reach the LEGO catalog right now.'
+
+          setError(message)
+        })
+        .finally(() => {
+          if (!abortController.signal.aborted) {
+            setLoading(false)
+          }
+        })
+    }, 260)
+  }
+
+  useEffect(() => {
+    if (!isOpen) {
+      return
+    }
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose()
+      }
+    }
+
+    window.addEventListener('keydown', handleEscape)
+    return () => window.removeEventListener('keydown', handleEscape)
+  }, [isOpen, onClose])
+
+  useEffect(() => {
+    return () => resetPendingSearch()
+  }, [])
+
+  if (!isOpen) {
+    return null
+  }
+
+  const trimmedQuery = query.trim()
+
+  return (
+    <div className="dialog-backdrop" onClick={handleClose}>
+      <section
+        className="search-dialog"
+        aria-modal="true"
+        role="dialog"
+        aria-labelledby="search-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="dialog-header">
+          <div>
+            <p className="panel-kicker">
+              {target === 'board' ? 'Find a new build' : 'Find a future build'}
+            </p>
+            <h2 id="search-title">Search the LEGO catalog</h2>
+            <p className="panel-copy">
+              Search by set name or number. Images and product details come from
+              LEGO&apos;s live catalog service.
+            </p>
+          </div>
+          <button className="dialog-close" type="button" onClick={handleClose}>
+            Close
+          </button>
+        </div>
+
+        <div className="search-controls">
+          <input
+            autoFocus
+            className="search-input"
+            type="search"
+            placeholder="Try 10311, Millennium Falcon, Botanicals..."
+            value={query}
+            onChange={(event) => queueSearch(event.target.value)}
+          />
+          <div className="chip-row">
+            {['10311', 'Millennium Falcon', 'Botanicals', 'Star Wars'].map(
+              (suggestion) => (
+                <button
+                  key={suggestion}
+                  className="chip"
+                  type="button"
+                  onClick={() => queueSearch(suggestion)}
+                >
+                  {suggestion}
+                </button>
+              ),
+            )}
+          </div>
+        </div>
+
+        {loading ? <p className="search-state">Loading sets...</p> : null}
+        {error ? <p className="search-state is-error">{error}</p> : null}
+        {!loading && !error && trimmedQuery.length < 2 ? (
+          <p className="search-state">
+            Enter at least two characters to search the live LEGO catalog.
+          </p>
+        ) : null}
+        {!loading && !error && trimmedQuery.length >= 2 && results.length === 0 ? (
+          <p className="search-state">No matching sets yet. Try a broader name.</p>
+        ) : null}
+
+        <div className="search-results">
+          {results.map((item) => {
+            const onBoard = trackedBuildNumbers.has(item.productNumber)
+            const onWishlist = trackedWishlistNumbers.has(item.productNumber)
+
+            return (
+              <article key={item.productNumber} className="result-card">
+                <div className="result-image">
+                  <img src={item.imageUrl} alt={item.title} loading="lazy" />
+                </div>
+                <div className="result-body">
+                  <div className="set-card-topline">
+                    <span className="theme-pill">{item.theme}</span>
+                    <span className="set-number">#{item.productNumber}</span>
+                  </div>
+                  <h3>{item.title}</h3>
+                  <p className="set-summary">{item.summary}</p>
+                  <dl className="meta-grid">
+                    <div>
+                      <dt>Pieces</dt>
+                      <dd>{item.pieceCount}</dd>
+                    </div>
+                    <div>
+                      <dt>Age</dt>
+                      <dd>{item.ageLabel}</dd>
+                    </div>
+                    <div>
+                      <dt>Launch</dt>
+                      <dd>{item.launchYear}</dd>
+                    </div>
+                  </dl>
+                  <div className="card-actions">
+                    <button
+                      className="button button-primary"
+                      type="button"
+                      disabled={onBoard}
+                      onClick={() => onAddToBoard(item)}
+                    >
+                      {onBoard ? 'Already on board' : 'Add to board'}
+                    </button>
+                    <button
+                      className="button button-secondary"
+                      type="button"
+                      disabled={onWishlist}
+                      onClick={() => onAddToWishlist(item)}
+                    >
+                      {onWishlist ? 'Already wished' : 'Add to wishlist'}
+                    </button>
+                  </div>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+interface EmptyStateProps {
+  title: string
+  copy: string
+  actionLabel: string
+  onAction: () => void
+}
+
+function EmptyState({ title, copy, actionLabel, onAction }: EmptyStateProps) {
+  return (
+    <div className="empty-state">
+      <h3>{title}</h3>
+      <p>{copy}</p>
+      <button className="button button-primary" type="button" onClick={onAction}>
+        {actionLabel}
+      </button>
+    </div>
+  )
+}
+
+interface StatCardProps {
+  label: string
+  value: string
+}
+
+function StatCard({ label, value }: StatCardProps) {
+  return (
+    <article className="stat-card">
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </article>
+  )
+}
+
+function createBuildItem(item: LegoCatalogItem) {
+  const timestamp = new Date().toISOString()
+
+  return {
+    ...item,
+    id: crypto.randomUUID(),
+    status: 'todo' as BuildColumnId,
+    notes: '',
+    addedAt: timestamp,
+    updatedAt: timestamp,
+  }
+}
+
+function createWishlistItem(item: LegoCatalogItem) {
+  return {
+    ...item,
+    id: crypto.randomUUID(),
+    priority: 'dreaming' as WishlistPriority,
+    notes: '',
+    addedAt: new Date().toISOString(),
+  }
+}
+
+function readStoredState() {
+  try {
+    const rawState = window.localStorage.getItem(STORAGE_KEY)
+
+    if (!rawState) {
+      return {
+        builds: [] as BuildItem[],
+        wishlist: [] as WishlistItem[],
+      }
+    }
+
+    const parsed = JSON.parse(rawState) as {
+      builds?: BuildItem[]
+      wishlist?: WishlistItem[]
+    }
+
+    return {
+      builds: parsed.builds ?? [],
+      wishlist: parsed.wishlist ?? [],
+    }
+  } catch {
+    return {
+      builds: [] as BuildItem[],
+      wishlist: [] as WishlistItem[],
+    }
+  }
+}
+
+function getViewFromHash(): View {
+  return window.location.hash === '#wishlist' ? 'wishlist' : 'board'
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+  }).format(new Date(value))
+}
+
+export default App
