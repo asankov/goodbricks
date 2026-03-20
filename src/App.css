@@ -191,7 +191,8 @@
 .view-tab,
 .button,
 .dialog-close,
-.chip {
+.chip,
+.density-option {
   border: 0;
   font: inherit;
   cursor: pointer;
@@ -238,9 +239,40 @@
   align-items: flex-start;
 }
 
+.panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: flex-end;
+  align-items: center;
+}
+
 .panel-header h2,
 .dialog-header h2 {
   margin-top: 12px;
+}
+
+.density-switch {
+  display: inline-flex;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 999px;
+  border: 3px solid rgba(30, 31, 44, 0.12);
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.density-option {
+  padding: 10px 14px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.density-option.is-active {
+  background: var(--lego-yellow);
+  color: var(--ink);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.16);
 }
 
 .board-grid {
@@ -317,6 +349,7 @@
 .set-card,
 .wishlist-card,
 .result-card {
+  position: relative;
   display: grid;
   gap: 16px;
   padding: 14px;
@@ -326,6 +359,35 @@
 
 .set-card {
   animation: rise-in 0.45s ease both;
+}
+
+.card-dismiss {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 2px solid rgba(30, 31, 44, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--lego-red);
+  font-size: 0.9rem;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 8px 18px rgba(30, 31, 44, 0.1);
+}
+
+.card-dismiss:hover {
+  transform: translateY(-1px);
+}
+
+.set-card.is-collapsed {
+  grid-template-columns: 84px 1fr;
+  align-items: start;
 }
 
 .set-card-image,
@@ -348,6 +410,15 @@
   max-height: 240px;
   object-fit: contain;
   transform: scale(1.02);
+}
+
+.set-card.is-collapsed .set-card-image {
+  min-height: 84px;
+  max-height: 84px;
+}
+
+.set-card.is-collapsed .set-card-image img {
+  max-height: 76px;
 }
 
 .set-card-body,
@@ -386,6 +457,24 @@
 .set-number {
   background: rgba(14, 131, 255, 0.12);
   color: var(--muted);
+}
+
+.compact-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.compact-stat {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 11px;
+  border-radius: 999px;
+  background: rgba(255, 245, 214, 0.9);
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 800;
 }
 
 .meta-grid {
@@ -561,6 +650,10 @@
 
   .hero-showcase {
     min-height: 340px;
+  }
+
+  .set-card.is-collapsed {
+    grid-template-columns: 1fr;
   }
 }
 

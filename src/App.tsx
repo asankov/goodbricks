@@ -3,6 +3,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type UIEvent,
 } from 'react'
 import './App.css'
 import { searchLegoSets } from './lib/legoApi'
@@ -16,6 +17,9 @@ import type {
 } from './types'
 
 const STORAGE_KEY = 'lego-tracker.v1'
+const BOARD_CARD_MODE_KEY = 'lego-tracker.board-card-mode'
+
+type BoardCardMode = 'expanded' | 'collapsed'
 
 const BOARD_COLUMNS: Array<{
   id: BuildColumnId
@@ -52,6 +56,9 @@ function App() {
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchTarget, setSearchTarget] = useState<View>('board')
   const [draggingId, setDraggingId] = useState<string | null>(null)
+  const [boardCardMode, setBoardCardMode] = useState<BoardCardMode>(() =>
+    readBoardCardMode(),
+  )
 
   useEffect(() => {
     if (!window.location.hash) {
@@ -76,6 +83,10 @@ function App() {
     )
   }, [builds, wishlist])
 
+  useEffect(() => {
+    window.localStorage.setItem(BOARD_CARD_MODE_KEY, boardCardMode)
+  }, [boardCardMode])
+
   const trackedBuildNumbers = new Set(builds.map((item) => item.productNumber))
   const trackedWishlistNumbers = new Set(
     wishlist.map((item) => item.productNumber),
@@ -98,6 +109,28 @@ function App() {
     setSearchOpen(true)
   }
 
+  function exportData() {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      builds,
+      wishlist,
+    }
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    })
+    const downloadUrl = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+
+    link.href = downloadUrl
+    link.download = `lego-tracker-export-${new Date()
+      .toISOString()
+      .slice(0, 10)}.json`
+    document.body.append(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(downloadUrl)
+  }
+
   function addSetToBoard(item: LegoCatalogItem) {
     setBuilds((current) => {
       if (current.some((entry) => entry.productNumber === item.productNumber)) {
@@ -109,9 +142,6 @@ function App() {
         ...current,
       ]
     })
-
-    setSearchOpen(false)
-    navigate('board')
   }
 
   function addSetToWishlist(item: LegoCatalogItem) {
@@ -125,9 +155,6 @@ function App() {
         ...current,
       ]
     })
-
-    setSearchOpen(false)
-    navigate('wishlist')
   }
 
   function removeBuild(id: string) {
@@ -238,6 +265,13 @@ function App() {
             >
               Fill the Wishlist
             </button>
+            <button
+              className="button button-ghost"
+              type="button"
+              onClick={exportData}
+            >
+              Export Data
+            </button>
           </div>
         </div>
 
@@ -296,13 +330,35 @@ function App() {
                   card to mirror how your table really looks.
                 </p>
               </div>
-              <button
-                className="button button-primary"
-                type="button"
-                onClick={() => openSearch('board')}
-              >
-                Search LEGO sets
-              </button>
+              <div className="panel-actions">
+                <div className="density-switch" aria-label="Board card density">
+                  <button
+                    className={`density-option ${
+                      boardCardMode === 'expanded' ? 'is-active' : ''
+                    }`}
+                    type="button"
+                    onClick={() => setBoardCardMode('expanded')}
+                  >
+                    Expanded
+                  </button>
+                  <button
+                    className={`density-option ${
+                      boardCardMode === 'collapsed' ? 'is-active' : ''
+                    }`}
+                    type="button"
+                    onClick={() => setBoardCardMode('collapsed')}
+                  >
+                    Collapsed
+                  </button>
+                </div>
+                <button
+                  className="button button-primary"
+                  type="button"
+                  onClick={() => openSearch('board')}
+                >
+                  Search LEGO sets
+                </button>
+              </div>
             </div>
 
             <div className="board-grid">
@@ -350,9 +406,9 @@ function App() {
                           <BuildCard
                             key={item.id}
                             item={item}
+                            isCollapsed={boardCardMode === 'collapsed'}
                             onDragStart={() => setDraggingId(item.id)}
                             onDragEnd={() => setDraggingId(null)}
-                            onMove={moveBuildToColumn}
                             onNotesChange={updateBuildNotes}
                             onRemove={removeBuild}
                           />
@@ -424,34 +480,37 @@ function App() {
 
 interface BuildCardProps {
   item: BuildItem
+  isCollapsed: boolean
   onDragStart: () => void
   onDragEnd: () => void
-  onMove: (id: string, status: BuildColumnId) => void
   onNotesChange: (id: string, notes: string) => void
   onRemove: (id: string) => void
 }
 
 function BuildCard({
   item,
+  isCollapsed,
   onDragStart,
   onDragEnd,
-  onMove,
   onNotesChange,
   onRemove,
 }: BuildCardProps) {
-  const currentColumnIndex = BOARD_COLUMNS.findIndex(
-    (column) => column.id === item.status,
-  )
-  const previousColumn = BOARD_COLUMNS[currentColumnIndex - 1]
-  const nextColumn = BOARD_COLUMNS[currentColumnIndex + 1]
-
   return (
     <article
-      className="set-card"
+      className={`set-card ${isCollapsed ? 'is-collapsed' : ''}`}
       draggable
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
     >
+      <button
+        className="card-dismiss"
+        type="button"
+        aria-label={`Remove ${item.title}`}
+        onClick={() => onRemove(item.id)}
+      >
+        X
+      </button>
+
       <div className="set-card-image">
         <img src={item.imageUrl} alt={item.title} loading="lazy" />
       </div>
@@ -464,67 +523,45 @@ function BuildCard({
 
         <div>
           <h3>{item.title}</h3>
-          <p className="set-summary">{item.summary}</p>
+          {isCollapsed ? (
+            <div className="compact-meta">
+              <span className="compact-stat">{item.pieceCount} pcs</span>
+              <span className="compact-stat">{item.ageLabel}</span>
+            </div>
+          ) : (
+            <p className="set-summary">{item.summary}</p>
+          )}
         </div>
 
-        <dl className="meta-grid">
-          <div>
-            <dt>Pieces</dt>
-            <dd>{item.pieceCount}</dd>
-          </div>
-          <div>
-            <dt>Age</dt>
-            <dd>{item.ageLabel}</dd>
-          </div>
-          <div>
-            <dt>Launch</dt>
-            <dd>{item.launchYear}</dd>
-          </div>
-          <div>
-            <dt>Added</dt>
-            <dd>{formatDate(item.addedAt)}</dd>
-          </div>
-        </dl>
+        {isCollapsed ? null : (
+          <>
+            <dl className="meta-grid">
+              <div>
+                <dt>Pieces</dt>
+                <dd>{item.pieceCount}</dd>
+              </div>
+              <div>
+                <dt>Age</dt>
+                <dd>{item.ageLabel}</dd>
+              </div>
+              <div>
+                <dt>Launch</dt>
+                <dd>{item.launchYear}</dd>
+              </div>
+            </dl>
 
-        <label className="notes-field">
-          <span>Build notes</span>
-          <textarea
-            rows={3}
-            value={item.notes}
-            onChange={(event) => onNotesChange(item.id, event.target.value)}
-            placeholder="Ideas, missing pieces, where you paused..."
-          />
-        </label>
+            <label className="notes-field">
+              <span>Build notes</span>
+              <textarea
+                rows={3}
+                value={item.notes}
+                onChange={(event) => onNotesChange(item.id, event.target.value)}
+                placeholder="Ideas, missing pieces, where you paused..."
+              />
+            </label>
+          </>
+        )}
 
-        <div className="card-actions">
-          <div className="inline-actions">
-            {previousColumn ? (
-              <button
-                className="button button-ghost"
-                type="button"
-                onClick={() => onMove(item.id, previousColumn.id)}
-              >
-                Move to {previousColumn.title}
-              </button>
-            ) : null}
-            {nextColumn ? (
-              <button
-                className="button button-secondary"
-                type="button"
-                onClick={() => onMove(item.id, nextColumn.id)}
-              >
-                Move to {nextColumn.title}
-              </button>
-            ) : null}
-          </div>
-          <button
-            className="button button-danger"
-            type="button"
-            onClick={() => onRemove(item.id)}
-          >
-            Remove
-          </button>
-        </div>
       </div>
     </article>
   )
@@ -574,10 +611,6 @@ function WishlistCard({
           <div>
             <dt>Launch</dt>
             <dd>{item.launchYear}</dd>
-          </div>
-          <div>
-            <dt>Saved</dt>
-            <dd>{formatDate(item.addedAt)}</dd>
           </div>
         </dl>
 
@@ -647,10 +680,16 @@ function SearchDialog({
   onAddToBoard,
   onAddToWishlist,
 }: SearchDialogProps) {
+  const pageSize = 12
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<LegoCatalogItem[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loadingPhase, setLoadingPhase] = useState<
+    'idle' | 'searching' | 'loading-more'
+  >('idle')
   const [error, setError] = useState('')
+  const [hasMore, setHasMore] = useState(false)
+  const [nextOffset, setNextOffset] = useState(0)
+  const [totalResults, setTotalResults] = useState(0)
   const searchTimeoutRef = useRef<number | null>(null)
   const abortControllerRef = useRef<AbortController | null>(null)
 
@@ -669,6 +708,73 @@ function SearchDialog({
     onClose()
   }
 
+  function replaceResults(items: LegoCatalogItem[]) {
+    startTransition(() => {
+      setResults(items)
+    })
+  }
+
+  function appendResults(items: LegoCatalogItem[]) {
+    startTransition(() => {
+      setResults((current) => mergeCatalogItems(current, items))
+    })
+  }
+
+  function fetchSearchPage(
+    searchQuery: string,
+    offset: number,
+    mode: 'replace' | 'append',
+  ) {
+    resetPendingSearch()
+
+    const abortController = new AbortController()
+    abortControllerRef.current = abortController
+    setLoadingPhase(offset === 0 ? 'searching' : 'loading-more')
+
+    if (mode === 'replace') {
+      setError('')
+    }
+
+    void searchLegoSets(searchQuery, {
+      limit: pageSize,
+      offset,
+      signal: abortController.signal,
+    })
+      .then((page) => {
+        if (abortController.signal.aborted) {
+          return
+        }
+
+        if (mode === 'replace') {
+          replaceResults(page.items)
+        } else {
+          appendResults(page.items)
+        }
+
+        setHasMore(page.hasMore)
+        setNextOffset(page.nextOffset)
+        setTotalResults(page.total)
+        setError('')
+      })
+      .catch((searchError) => {
+        if (abortController.signal.aborted) {
+          return
+        }
+
+        const message =
+          searchError instanceof Error
+            ? searchError.message
+            : 'Could not reach the LEGO catalog right now.'
+
+        setError(message)
+      })
+      .finally(() => {
+        if (!abortController.signal.aborted) {
+          setLoadingPhase('idle')
+        }
+      })
+  }
+
   function queueSearch(nextQuery: string) {
     const trimmedQuery = nextQuery.trim()
 
@@ -676,47 +782,49 @@ function SearchDialog({
     resetPendingSearch()
 
     if (trimmedQuery.length < 2) {
-      setResults([])
-      setLoading(false)
+      replaceResults([])
+      setLoadingPhase('idle')
       setError('')
+      setHasMore(false)
+      setNextOffset(0)
+      setTotalResults(0)
       return
     }
 
-    setLoading(true)
+    setLoadingPhase('searching')
     setError('')
+    setHasMore(false)
+    setNextOffset(0)
+    setTotalResults(0)
 
     searchTimeoutRef.current = window.setTimeout(() => {
-      const abortController = new AbortController()
-      abortControllerRef.current = abortController
-
-      void searchLegoSets(trimmedQuery, abortController.signal)
-        .then((items) => {
-          if (abortController.signal.aborted) {
-            return
-          }
-
-          startTransition(() => {
-            setResults(items)
-          })
-        })
-        .catch((searchError) => {
-          if (abortController.signal.aborted) {
-            return
-          }
-
-          const message =
-            searchError instanceof Error
-              ? searchError.message
-              : 'Could not reach the LEGO catalog right now.'
-
-          setError(message)
-        })
-        .finally(() => {
-          if (!abortController.signal.aborted) {
-            setLoading(false)
-          }
-        })
+      fetchSearchPage(trimmedQuery, 0, 'replace')
     }, 260)
+  }
+
+  function loadMoreResults() {
+    const trimmedQuery = query.trim()
+
+    if (
+      trimmedQuery.length < 2 ||
+      !hasMore ||
+      loadingPhase !== 'idle' ||
+      error
+    ) {
+      return
+    }
+
+    fetchSearchPage(trimmedQuery, nextOffset, 'append')
+  }
+
+  function handleResultsScroll(event: UIEvent<HTMLElement>) {
+    const element = event.currentTarget
+    const distanceFromBottom =
+      element.scrollHeight - element.scrollTop - element.clientHeight
+
+    if (distanceFromBottom < 320) {
+      loadMoreResults()
+    }
   }
 
   useEffect(() => {
@@ -743,6 +851,7 @@ function SearchDialog({
   }
 
   const trimmedQuery = query.trim()
+  const resultItems = Array.isArray(results) ? results : []
 
   return (
     <div className="dialog-backdrop" onClick={handleClose}>
@@ -751,6 +860,7 @@ function SearchDialog({
         aria-modal="true"
         role="dialog"
         aria-labelledby="search-title"
+        onScroll={handleResultsScroll}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="dialog-header">
@@ -794,19 +904,29 @@ function SearchDialog({
           </div>
         </div>
 
-        {loading ? <p className="search-state">Loading sets...</p> : null}
+        {trimmedQuery.length >= 2 && totalResults > 0 ? (
+          <p className="search-state">
+            Showing {resultItems.length} of {totalResults} matching sets.
+          </p>
+        ) : null}
+        {loadingPhase === 'searching' ? (
+          <p className="search-state">Loading sets...</p>
+        ) : null}
         {error ? <p className="search-state is-error">{error}</p> : null}
-        {!loading && !error && trimmedQuery.length < 2 ? (
+        {loadingPhase === 'loading-more' ? (
+          <p className="search-state">Loading more sets...</p>
+        ) : null}
+        {loadingPhase === 'idle' && !error && trimmedQuery.length < 2 ? (
           <p className="search-state">
             Enter at least two characters to search the live LEGO catalog.
           </p>
         ) : null}
-        {!loading && !error && trimmedQuery.length >= 2 && results.length === 0 ? (
+        {loadingPhase === 'idle' && !error && trimmedQuery.length >= 2 && resultItems.length === 0 ? (
           <p className="search-state">No matching sets yet. Try a broader name.</p>
         ) : null}
 
         <div className="search-results">
-          {results.map((item) => {
+          {resultItems.map((item) => {
             const onBoard = trackedBuildNumbers.has(item.productNumber)
             const onWishlist = trackedWishlistNumbers.has(item.productNumber)
 
@@ -948,15 +1068,29 @@ function readStoredState() {
   }
 }
 
+function readBoardCardMode(): BoardCardMode {
+  const storedMode = window.localStorage.getItem(BOARD_CARD_MODE_KEY)
+
+  return storedMode === 'collapsed' ? 'collapsed' : 'expanded'
+}
+
 function getViewFromHash(): View {
   return window.location.hash === '#wishlist' ? 'wishlist' : 'board'
 }
 
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-  }).format(new Date(value))
+function mergeCatalogItems(
+  current: LegoCatalogItem[],
+  incoming: LegoCatalogItem[],
+) {
+  const mergedItems = new Map(
+    current.map((item) => [item.productNumber, item] as const),
+  )
+
+  for (const item of incoming) {
+    mergedItems.set(item.productNumber, item)
+  }
+
+  return Array.from(mergedItems.values())
 }
 
 export default App

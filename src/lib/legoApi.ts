@@ -1,5 +1,18 @@
 import type { LegoCatalogItem } from '../types'
 
+interface SearchLegoSetsOptions {
+  limit?: number
+  offset?: number
+  signal?: AbortSignal
+}
+
+export interface LegoSearchPage {
+  items: LegoCatalogItem[]
+  hasMore: boolean
+  nextOffset: number
+  total: number
+}
+
 const LEGO_SEARCH_ENDPOINT =
   'https://services.slingshot.lego.com/api/v4/lego_historic_product_read/_search'
 
@@ -10,6 +23,9 @@ const LEGO_API_KEY = 'p0OKLXd8US1YsquudM1Ov9Ja7H91jhamak9EMrRB'
 
 interface LegoSearchResponse {
   hits?: {
+    total?: {
+      value?: number
+    }
     hits?: Array<{
       _source?: LegoSource
     }>
@@ -76,17 +92,25 @@ interface LegoAdditionalImage {
 
 export async function searchLegoSets(
   query: string,
-  signal?: AbortSignal,
-): Promise<LegoCatalogItem[]> {
+  options: SearchLegoSetsOptions = {},
+): Promise<LegoSearchPage> {
   const normalizedQuery = query.trim()
+  const themeFriendlyQuery = normalizedQuery.replace(/^lego\s+/i, '').trim()
+  const limit = options.limit ?? 12
+  const offset = options.offset ?? 0
 
   if (normalizedQuery.length < 2) {
-    return []
+    return {
+      items: [],
+      hasMore: false,
+      nextOffset: 0,
+      total: 0,
+    }
   }
 
   const response = await fetch(LEGO_SEARCH_ENDPOINT, {
     method: 'POST',
-    signal,
+    signal: options.signal,
     headers: {
       'content-type': 'application/json',
       'x-api-key': LEGO_API_KEY,
@@ -109,11 +133,19 @@ export async function searchLegoSets(
         'locale.en-us.additional_data.additional_images',
         'assets',
       ],
-      from: 0,
-      size: 12,
+      from: offset,
+      size: limit,
       query: {
         bool: {
-          must: [
+          should: [
+            {
+              term: {
+                product_number: {
+                  value: normalizedQuery,
+                  boost: 12,
+                },
+              },
+            },
             {
               multi_match: {
                 query: normalizedQuery,
@@ -128,7 +160,31 @@ export async function searchLegoSets(
                 operator: 'and',
               },
             },
+            {
+              multi_match: {
+                query: themeFriendlyQuery,
+                fields: ['themes.title^6', 'themes.locale.en-us.display_title^6'],
+                operator: 'or',
+              },
+            },
+            {
+              match_phrase: {
+                'themes.title': {
+                  query: themeFriendlyQuery,
+                  boost: 10,
+                },
+              },
+            },
+            {
+              match_phrase: {
+                'themes.locale.en-us.display_title': {
+                  query: themeFriendlyQuery,
+                  boost: 10,
+                },
+              },
+            },
           ],
+          minimum_should_match: 1,
           filter: [
             {
               range: {
@@ -150,8 +206,10 @@ export async function searchLegoSets(
 
   const payload = (await response.json()) as LegoSearchResponse
   const uniqueResults = new Map<string, LegoCatalogItem>()
+  const hits = payload.hits?.hits ?? []
+  const total = payload.hits?.total?.value ?? 0
 
-  for (const hit of payload.hits?.hits ?? []) {
+  for (const hit of hits) {
     const item = mapSourceToCatalogItem(hit._source)
 
     if (item) {
@@ -159,7 +217,12 @@ export async function searchLegoSets(
     }
   }
 
-  return Array.from(uniqueResults.values())
+  return {
+    items: Array.from(uniqueResults.values()),
+    hasMore: offset + hits.length < total,
+    nextOffset: offset + hits.length,
+    total,
+  }
 }
 
 function mapSourceToCatalogItem(source?: LegoSource): LegoCatalogItem | null {
