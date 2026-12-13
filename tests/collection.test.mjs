@@ -130,3 +130,10 @@ test('cross-origin simple form submissions are rejected', async () => {
   const response = await mf.dispatchFetch('http://localhost/api/logout', { method: 'POST' })
   assert.equal(response.status, 415)
 })
+
+test('public catalog search rejects malformed queries before fetching', async () => {
+  for (const query of ['q=a', 'q=castle&offset=-1', 'q=castle&offset=0.1']) {
+    const response = await mf.dispatchFetch('http://localhost/api/catalog?' + query)
+    assert.equal(response.status, 400)
+  }
+})

@@ -1,5 +1,5 @@
 import { isSnapshot } from '../src/lib/collection'
-
+import { searchLegoSets } from './catalog'
 import { authenticate, currentUser, json } from './auth'
 
 async function collection(request: Request, db: D1Database, user: { id: string, username: string }) {
@@ -36,11 +36,26 @@ async function collection(request: Request, db: D1Database, user: { id: string, 
 export default {
   async fetch(request, env) {
     try {
-      const path = new URL(request.url).pathname
+      const { pathname: path, searchParams } = new URL(request.url)
       if (!path.startsWith('/api/')) return env.ASSETS.fetch(request)
       if (request.method !== 'GET' &&
           request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') {
         return json({ error: 'Expected JSON' }, 415)
+      }
+      if (path === '/api/catalog' && request.method === 'GET') {
+        const query = searchParams.get('q')?.trim() ?? ''
+        const offset = Number(searchParams.get('offset'))
+        if (query.length < 2 || query.length > 120 || !Number.isInteger(offset) ||
+            offset < 0 || offset > 9988) {
+          return json({ error: 'Invalid catalog search' }, 400)
+        }
+        try {
+          const page = await searchLegoSets(query, offset)
+          return Response.json(page, { headers: { 'Cache-Control': 'public, max-age=300' } })
+        } catch (error) {
+          console.error(error)
+          return json({ error: 'Catalog unavailable' }, 502)
+        }
       }
       if (['/api/register', '/api/login', '/api/logout'].includes(path)) {
         return await authenticate(request, env.DB, path)

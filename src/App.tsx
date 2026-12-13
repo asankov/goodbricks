@@ -727,7 +727,6 @@ function SearchDialog({
   onAddToBoard,
   onAddToWishlist,
 }: SearchDialogProps) {
-  const pageSize = 12
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<LegoCatalogItem[]>([])
   const [loadingPhase, setLoadingPhase] = useState<
@@ -783,7 +782,6 @@ function SearchDialog({
     }
 
     void searchLegoSets(searchQuery, {
-      limit: pageSize,
       offset,
       signal: abortController.signal,
     })
