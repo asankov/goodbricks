@@ -16,7 +16,9 @@ import type {
   WishlistPriority,
 } from './types'
 
-const STORAGE_KEY = 'lego-tracker.v1'
+import type { Snapshot } from './lib/collection'
+import { loadCollection, useCollection } from './lib/useCollection'
+
 const BOARD_CARD_MODE_KEY = 'lego-tracker.board-card-mode'
 
 type BoardCardMode = 'expanded' | 'collapsed'
@@ -50,9 +52,33 @@ const WISHLIST_PRIORITY_LABELS: Record<WishlistPriority, string> = {
 }
 
 function App() {
+  const [initial, setInitial] = useState<Snapshot | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    loadCollection(controller.signal).then(setInitial).catch(() => {
+      if (!controller.signal.aborted) setFailed(true)
+    })
+    return () => controller.abort()
+  }, [])
+
+  if (failed) {
+    return (
+      <main className="app-shell" role="alert">
+        Couldn’t load your collection. Check your connection and sign-in.{' '}
+        <button className="button button-primary" onClick={() => location.reload()}>Retry</button>
+      </main>
+    )
+  }
+  if (!initial) return <main className="app-shell" role="status">Loading your collection…</main>
+  return <Tracker initial={initial} />
+}
+
+function Tracker({ initial }: { initial: Snapshot }) {
   const [view, setView] = useState<View>(() => getViewFromHash())
-  const [builds, setBuilds] = useState<BuildItem[]>(() => readStoredState().builds)
-  const [wishlist, setWishlist] = useState<WishlistItem[]>(() => readStoredState().wishlist)
+  const { builds, wishlist, setBuilds, setWishlist, dirty, error, retry, importLegacy } =
+    useCollection(initial)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchTarget, setSearchTarget] = useState<View>('board')
   const [draggingId, setDraggingId] = useState<string | null>(null)
@@ -72,16 +98,6 @@ function App() {
     window.addEventListener('hashchange', handleHashChange)
     return () => window.removeEventListener('hashchange', handleHashChange)
   }, [])
-
-  useEffect(() => {
-    window.localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        builds,
-        wishlist,
-      }),
-    )
-  }, [builds, wishlist])
 
   useEffect(() => {
     window.localStorage.setItem(BOARD_CARD_MODE_KEY, boardCardMode)
@@ -232,7 +248,7 @@ function App() {
       }
 
       return [
-        createBuildItem(wishlistItem),
+        { ...createBuildItem(wishlistItem), notes: wishlistItem.notes },
         ...current,
       ]
     })
@@ -242,9 +258,32 @@ function App() {
 
   return (
     <div className="app-shell">
+      {importLegacy && (
+        <p>
+          This browser has a previous collection.{' '}
+          <button className="button button-secondary" onClick={importLegacy}>
+            Import into my account
+          </button>
+        </p>
+      )}
+      {error && (
+        <div role="alert" className="save-error">
+          {error === 'conflict'
+            ? 'Another session saved changes. Export your edits before reloading to see the latest collection.'
+            : <>
+                {error === 'too-large'
+                  ? 'Collection too large to save. Reduce its size and retry.'
+                  : 'Changes haven’t been saved. Check your connection and sign-in.'}{' '}
+                <button className="button button-secondary" onClick={retry}>Retry</button>
+              </>}
+          <button className="button button-ghost" onClick={exportData}>Export edits</button>
+        </div>
+      )}
       <header className="hero-shell">
         <div className="hero-copy">
-          <span className="eyebrow">Brick by brick dashboard</span>
+          <span className="eyebrow" role="status">
+            {error ? 'Unsaved changes' : dirty ? 'Saving…' : 'Brick by brick dashboard'}
+          </span>
           <h1>Track every LEGO build in one cheerful place.</h1>
           <p className="hero-text">
             A playful board for your active builds, plus a wishlist page for the
@@ -1037,34 +1076,6 @@ function createWishlistItem(item: LegoCatalogItem) {
     priority: 'dreaming' as WishlistPriority,
     notes: '',
     addedAt: new Date().toISOString(),
-  }
-}
-
-function readStoredState() {
-  try {
-    const rawState = window.localStorage.getItem(STORAGE_KEY)
-
-    if (!rawState) {
-      return {
-        builds: [] as BuildItem[],
-        wishlist: [] as WishlistItem[],
-      }
-    }
-
-    const parsed = JSON.parse(rawState) as {
-      builds?: BuildItem[]
-      wishlist?: WishlistItem[]
-    }
-
-    return {
-      builds: parsed.builds ?? [],
-      wishlist: parsed.wishlist ?? [],
-    }
-  } catch {
-    return {
-      builds: [] as BuildItem[],
-      wishlist: [] as WishlistItem[],
-    }
   }
 }
 

@@ -721,3 +721,12 @@
     transform: translateY(0);
   }
 }
+
+.save-error {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding: 1rem;
+  background: #fff3cc;
+  color: #492808;
+}
