@@ -19,7 +19,7 @@ run "first_deploy" {
 run "protect_worker" {
   command = apply
   assert {
-    condition     = one(cloudflare_zero_trust_access_application.tracker.destinations).worker_id == cloudflare_worker.tracker.id
-    error_message = "Access must protect the deployed Worker."
+    condition     = one(cloudflare_zero_trust_access_application.tracker.destinations).worker_id == cloudflare_worker.tracker.id && one(cloudflare_zero_trust_access_application.tracker.destinations).type == "preview_worker"
+    error_message = "Access must cover only preview deployments."
   }
 }

@@ -42,3 +42,24 @@ export function isSnapshot(value: unknown): value is Snapshot {
   return isCollection(value) && 'revision' in value && typeof value.revision === 'number' &&
     Number.isSafeInteger(value.revision) && value.revision >= 0
 }
+
+export function mergeCollections(account: Snapshot, guest: Collection, preferGuest: boolean): Snapshot {
+  function merge<T extends BuildItem | WishlistItem>(remote: T[], local: T[]) {
+    const items = new Map(remote.map(item => [item.productNumber, item]))
+    const ids = new Set(remote.map(item => item.id))
+    for (const item of local) {
+      const match = items.get(item.productNumber)
+      if (match && !preferGuest) continue
+      const id = match?.id ?? (ids.has(item.id) ? crypto.randomUUID() : item.id)
+      items.set(item.productNumber, { ...item, id })
+      ids.add(id)
+    }
+    return Array.from(items.values())
+  }
+
+  return {
+    revision: account.revision,
+    builds: merge(account.builds, guest.builds),
+    wishlist: merge(account.wishlist, guest.wishlist),
+  }
+}

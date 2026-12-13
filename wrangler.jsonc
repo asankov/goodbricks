@@ -10,16 +10,13 @@
     "binding": "ASSETS",
     "run_worker_first": true
   },
-  "access": {
-    "dev": {
-      "aud": "lego-tracker-local",
-      "identity": { "email": "developer@example.invalid" }
-    }
-  },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "goodbricks"
     }
+  ],
+  "compatibility_flags": [
+    "nodejs_compat"
   ]
 }

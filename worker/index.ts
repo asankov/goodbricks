@@ -1,22 +1,19 @@
 import { isSnapshot } from '../src/lib/collection'
 
-function json(body: unknown, status = 200) {
-  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
-}
+import { authenticate, currentUser, json } from './auth'
 
-async function collection(request: Request, db: D1Database, owner: string) {
+async function collection(request: Request, db: D1Database, user: { id: string, username: string }) {
+  const owner = 'user:' + user.id
   if (request.method === 'GET') {
     const row = await db.prepare('SELECT revision, data FROM collections WHERE owner = ?')
       .bind(owner).first<{ revision: number, data: string }>()
-    return json(row
+    return json({ user, snapshot: row
       ? { ...JSON.parse(row.data), revision: row.revision }
-      : { revision: 0, builds: [], wishlist: [] })
+      : { revision: 0, builds: [], wishlist: [] } })
   }
 
   if (request.method !== 'PUT') return json({ error: 'Method not allowed' }, 405)
-  if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') {
-    return json({ error: 'Expected JSON' }, 415)
-  }
+  if (request.headers.get('X-Account-ID') !== user.id) return json({ error: 'Account changed' }, 401)
   // Leave room for D1 row overhead.
   const limit = 1_900_000
   if (Number(request.headers.get('content-length')) > limit) return json({ error: 'Collection too large' }, 413)
@@ -37,15 +34,21 @@ async function collection(request: Request, db: D1Database, owner: string) {
 }
 
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, env) {
     try {
-      const identity = await ctx.access?.getIdentity()
-      const owner = identity?.email?.trim().toLowerCase()
-      if (!owner) return json({ error: 'Cloudflare Access login required' }, 403)
       const path = new URL(request.url).pathname
-      if (path === '/api/collection') return await collection(request, env.DB, owner)
-      if (path.startsWith('/api/')) return json({ error: 'Not found' }, 404)
-      return env.ASSETS.fetch(request)
+      if (!path.startsWith('/api/')) return env.ASSETS.fetch(request)
+      if (request.method !== 'GET' &&
+          request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') {
+        return json({ error: 'Expected JSON' }, 415)
+      }
+      if (['/api/register', '/api/login', '/api/logout'].includes(path)) {
+        return await authenticate(request, env.DB, path)
+      }
+      if (path !== '/api/collection') return json({ error: 'Not found' }, 404)
+      const user = await currentUser(request, env.DB)
+      if (!user) return json({ error: 'Login required' }, 401)
+      return await collection(request, env.DB, user)
     } catch (error) {
       console.error(error)
       return json({ error: 'Tracker unavailable' }, 500)

@@ -16,8 +16,8 @@ import type {
   WishlistPriority,
 } from './types'
 
-import type { Snapshot } from './lib/collection'
-import { loadCollection, useCollection } from './lib/useCollection'
+import { AccountBar } from './AccountBar'
+import { guestSession, loadCollection, useCollection, type Session } from './lib/useCollection'
 
 const BOARD_CARD_MODE_KEY = 'lego-tracker.board-card-mode'
 
@@ -52,18 +52,24 @@ const WISHLIST_PRIORITY_LABELS: Record<WishlistPriority, string> = {
 }
 
 function App() {
-  const [initial, setInitial] = useState<Snapshot | null>(null)
+  const [initial, setInitial] = useState<Session | null>(null)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
     loadCollection(controller.signal).then(setInitial).catch(() => {
-      if (!controller.signal.aborted) setFailed(true)
+      if (controller.signal.aborted) return
+      try {
+        setInitial(guestSession())
+      } catch {
+        // Leave malformed guest storage intact for recovery.
+      }
+      setFailed(true)
     })
     return () => controller.abort()
   }, [])
 
-  if (failed) {
+  if (failed && !initial) {
     return (
       <main className="app-shell" role="alert">
         Couldn’t load your collection. Check your connection and sign-in.{' '}
@@ -72,12 +78,18 @@ function App() {
     )
   }
   if (!initial) return <main className="app-shell" role="status">Loading your collection…</main>
-  return <Tracker initial={initial} />
+  return (
+    <>
+      {failed && <p role="alert" className="save-error">Account unavailable. Using this device’s guest collection.</p>}
+      <Tracker key={initial.user?.id ?? 'guest'} initial={initial}
+        onChange={session => { setFailed(false); setInitial(session) }} />
+    </>
+  )
 }
 
-function Tracker({ initial }: { initial: Snapshot }) {
+function Tracker({ initial, onChange }: { initial: Session, onChange: (session: Session) => void }) {
   const [view, setView] = useState<View>(() => getViewFromHash())
-  const { builds, wishlist, setBuilds, setWishlist, dirty, error, retry, importLegacy } =
+  const { builds, wishlist, setBuilds, setWishlist, dirty, error, retry } =
     useCollection(initial)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchTarget, setSearchTarget] = useState<View>('board')
@@ -258,22 +270,18 @@ function Tracker({ initial }: { initial: Snapshot }) {
 
   return (
     <div className="app-shell">
-      {importLegacy && (
-        <p>
-          This browser has a previous collection.{' '}
-          <button className="button button-secondary" onClick={importLegacy}>
-            Import into my account
-          </button>
-        </p>
-      )}
+      <AccountBar user={initial.user} hasSets={totalTrackedSets > 0} dirty={dirty} onChange={onChange} />
       {error && (
         <div role="alert" className="save-error">
-          {error === 'conflict'
+          {error === 'expired'
+            ? 'Your account session changed. Export your edits before reloading and logging in again.'
+            : error === 'conflict'
             ? 'Another session saved changes. Export your edits before reloading to see the latest collection.'
             : <>
                 {error === 'too-large'
                   ? 'Collection too large to save. Reduce its size and retry.'
-                  : 'Changes haven’t been saved. Check your connection and sign-in.'}{' '}
+                  : initial.user ? 'Changes haven’t been saved. Check your connection.'
+                    : 'Could not save on this device. Check your browser storage.'}{' '}
                 <button className="button button-secondary" onClick={retry}>Retry</button>
               </>}
           <button className="button button-ghost" onClick={exportData}>Export edits</button>

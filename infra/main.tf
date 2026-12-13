@@ -55,7 +55,7 @@ resource "cloudflare_zero_trust_access_application" "tracker" {
   type             = "self_hosted"
   session_duration = "24h"
   destinations = [{
-    type      = "worker"
+    type      = "preview_worker"
     worker_id = cloudflare_worker.tracker.id
   }]
   policies = [{

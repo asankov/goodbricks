@@ -1,9 +1,19 @@
 # LEGO Tracker
 
-A React board and wishlist backed by a Cloudflare Worker and D1. The Worker
-serves the Vite build and handles `GET` and `PUT /api/collection`. Each
-Cloudflare Access email has a separate collection. The Worker reads the
-identity from the runtime Access context and rejects requests without an email.
+Open the app to track sets without signing in. Guest builds and wishlists
+use this browser's local storage. Choose **Log in** to sign in or create a
+Goodbricks account. Usernames are case-insensitive. Passwords must be
+12–128 characters. There is no password recovery flow.
+
+By default, signing in moves guest sets into the account. You can opt out
+or choose which copy wins for duplicates within each list. The guest copy
+is removed only after D1 confirms the save. Logging out revokes the session
+and switches back to local storage.
+
+The Worker stores salted scrypt password hashes and hashed 30-day session
+tokens in D1. The browser receives a secure HttpOnly cookie. Collections
+belong to generated account IDs. Previous Cloudflare Access email collections
+remain in D1 and are not linked to self-registered accounts.
 
 ## Local development
 
@@ -16,14 +26,8 @@ npm run dev
 
 Open the Vite URL (normally http://localhost:5173). Vite proxies API calls
 to Wrangler on port 8787. The dev script applies local migrations before
-starting both servers. Wrangler simulates the developer identity configured
-in `wrangler.jsonc`. Keep the development servers local. Local data lives
-under `.wrangler/state` and is separate from the remote database.
-
-If this browser has a collection from the old version on the same origin,
-choose **Import into my account** before adding any sets. This option is
-available only before the account's first save. The old browser copy stays
-intact. Card display preferences remain local.
+starting both servers. Register a local account to test syncing. Local D1
+data lives under `.wrangler/state` separately from production.
 
 Edits autosave after a short pause. Wait for **Saving…** to clear before
 closing the tab. Each write replaces both lists atomically and must match
@@ -54,7 +58,8 @@ The two repository Actions secrets are `CLOUDFLARE_ACCOUNT_ID` and
 `CLOUDFLARE_API_TOKEN`. Scope the token to the target account with Workers
 Scripts, D1 and Access Apps and Policies edit permissions. The account
 needs a workers.dev subdomain and a Zero Trust organization with login
-configured. The Access policy admits Cloudflare account members only.
+configured. Production is public. Cloudflare Access is scoped to the
+Worker's preview deployments only. Preview URLs are disabled by default.
 
 Terraform provisions the goodbricks Worker, goodbricks D1 database,
 Goodbricks Access application and Goodbricks - account members policy.

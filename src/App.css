@@ -730,3 +730,45 @@
   background: #fff3cc;
   color: #492808;
 }
+
+.account-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.account-bar strong {
+  margin-right: auto;
+  font: 600 1.65rem var(--font-display);
+  letter-spacing: -0.035em;
+}
+
+.account-bar > span {
+  overflow-wrap: anywhere;
+}
+
+.account-dialog {
+  width: min(460px, calc(100% - 24px));
+  padding: clamp(16px, 4vw, 28px);
+  border: 4px solid var(--ink);
+  border-radius: 26px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow-strong);
+}
+
+.account-dialog::backdrop {
+  background: rgb(30 31 44 / 58%);
+}
+
+.account-dialog form {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.account-dialog [role="alert"] {
+  color: #aa121b;
+}
