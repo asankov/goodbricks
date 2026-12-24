@@ -1,3 +1,4 @@
+import { profilePath } from './lib/username'
 import {
   startTransition,
   useEffect,
@@ -297,68 +298,30 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
         {initial.user && <button className={`view-tab ${view === '@' + initial.user.username ? 'is-active' : ''}`}
           onClick={() => navigate(`@${initial.user!.username}`)}>My profile</button>}
       </nav>
-      {(view === 'board' || view === 'wishlist') && <>
-      <header className="hero-shell">
-        <div className="hero-copy">
-          <span className="eyebrow" role="status">
-            {error ? 'Unsaved changes' : dirty ? 'Saving…' : 'Brick by brick dashboard'}
-          </span>
-          <h1>Track every LEGO build in one cheerful place.</h1>
-          <p className="hero-text">
-            Track your sets, find friends by username and share finished builds on their timelines.
-          </p>
-          <div className="hero-actions">
-            <button
-              className="button button-primary"
-              type="button"
-              onClick={() => openSearch('board')}
-            >
-              Add a Build
-            </button>
-            <button
-              className="button button-secondary"
-              type="button"
-              onClick={() => openSearch('wishlist')}
-            >
-              Fill the Wishlist
-            </button>
-            <button
-              className="button button-ghost"
-              type="button"
-              onClick={exportData}
-            >
-              Export Data
-            </button>
+      {(view === 'board' || view === 'wishlist') && (
+        <header className="collection-bar">
+          <div className="collection-title">
+            <span className="collection-brick" aria-hidden="true" />
+            <div>
+              <h1>My collection</h1>
+              <span role="status">{error ? 'Unsaved changes' : dirty ? 'Saving…' : ''}</span>
+            </div>
           </div>
-        </div>
-
-        <div className="hero-showcase" aria-hidden="true">
-          <div className="brick-card brick-card-red">
-            <span>To Do</span>
-            <strong>{builds.filter((item) => item.status === 'todo').length}</strong>
-          </div>
-          <div className="brick-card brick-card-yellow">
-            <span>In Progress</span>
-            <strong>{inProgressCount}</strong>
-          </div>
-          <div className="brick-card brick-card-blue">
-            <span>Wishlist</span>
-            <strong>{wishlist.length}</strong>
-          </div>
-        </div>
-      </header>
-
-      <section className="summary-strip" aria-label="Project summary">
-        <StatCard label="Tracked sets" value={totalTrackedSets.toString()} />
-        <StatCard
-          label="Pieces on radar"
-          value={new Intl.NumberFormat('en-US').format(totalTrackedPieces)}
-        />
-        <StatCard label="Currently building" value={inProgressCount.toString()} />
-        <StatCard label="Completed" value={doneCount.toString()} />
-      </section>
-
-      </>}
+          <dl className="collection-stats">
+            <div><dt>Tracked sets</dt><dd>{totalTrackedSets.toLocaleString()}</dd></div>
+            <div><dt>Pieces</dt><dd>{totalTrackedPieces.toLocaleString()}</dd></div>
+            <div><dt>In progress</dt><dd>{inProgressCount.toLocaleString()}</dd></div>
+            <div><dt>Completed</dt><dd>{doneCount.toLocaleString()}</dd></div>
+          </dl>
+          <button className="button export-button" type="button" onClick={exportData}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" />
+            </svg>
+            Export
+          </button>
+        </header>
+      )}
 
       <main className="page-shell">
         {view !== 'board' && view !== 'wishlist' ? (
@@ -366,15 +329,8 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
         ) : <Partners onRevision={setRemoteRevision} account={initial.user?.id} dirty={dirty} view={view}>
           {view === 'board' ? (
           <section className="panel">
-            <div className="panel-header">
-              <div>
-                <p className="panel-kicker">Kanban-style build flow</p>
-                <h2>Build board</h2>
-                <p className="panel-copy">
-                  Drag sets across the columns or use the quick actions on each
-                  card to mirror how your table really looks.
-                </p>
-              </div>
+            <div className="panel-header collection-tools">
+              <h2>Build board</h2>
               <div className="panel-actions">
                 <div className="density-switch" aria-label="Board card density">
                   <button
@@ -401,7 +357,7 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
                   type="button"
                   onClick={() => openSearch('board')}
                 >
-                  Search LEGO sets
+                  + Add a build
                 </button>
               </div>
             </div>
@@ -468,21 +424,14 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
           </section>
         ) : (
           <section className="panel">
-            <div className="panel-header">
-              <div>
-                <p className="panel-kicker">Future shelf residents</p>
-                <h2>Wishlist</h2>
-                <p className="panel-copy">
-                  Save the sets you are eyeing, mark the urgent ones, and send
-                  them to the board whenever they finally land at home.
-                </p>
-              </div>
+            <div className="panel-header collection-tools">
+              <h2>Wishlist</h2>
               <button
                 className="button button-primary"
                 type="button"
                 onClick={() => openSearch('wishlist')}
               >
-                Add wishlist set
+                + Add to wishlist
               </button>
             </div>
 
@@ -1060,20 +1009,6 @@ function EmptyState({ title, copy, actionLabel, onAction }: EmptyStateProps) {
   )
 }
 
-interface StatCardProps {
-  label: string
-  value: string
-}
-
-function StatCard({ label, value }: StatCardProps) {
-  return (
-    <article className="stat-card">
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </article>
-  )
-}
-
 function createBuildItem(item: LegoCatalogItem) {
   const timestamp = new Date().toISOString()
 
@@ -1104,7 +1039,7 @@ function readBoardCardMode(): BoardCardMode {
 }
 
 function currentView(): View | SocialView {
-  const match = location.pathname.match(/^\/@([a-z0-9_-]+)\/?$/i)
+  const match = location.pathname.match(profilePath)
   if (match) return `@${match[1].toLowerCase()}`
   if (location.hash === '#timeline') return 'timeline'
   if (location.hash === '#friends') return 'friends'

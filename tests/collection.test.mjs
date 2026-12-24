@@ -250,3 +250,14 @@ test('linked wishes become shared builds with limited partner access', async () 
   await api('profiles/second', { action: 'remove' })
   assert.deepEqual((await api('partners')).links, [])
 })
+
+test('dotted usernames support registration, login and friend requests', async () => {
+  for (const username of ['a..sankova', '.sankova', 'sankova.']) {
+    await auth('register', username, undefined, 400)
+  }
+  await auth('register', 'a.sankova')
+  await auth('register', 'v.sankova')
+  await api('profiles/a.sankova', { action: 'request' })
+  await auth('login', 'A.Sankova')
+  assert.equal((await api('profiles/v.sankova')).relation, 'received')
+})

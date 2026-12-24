@@ -1,3 +1,4 @@
+import { usernamePattern } from './lib/username'
 import { useEffect, useState } from 'react'
 import type { BuildItem, View } from './types'
 import type { Session } from './lib/useCollection'
@@ -153,7 +154,7 @@ export function Social({ user, view, builds, navigate }: Props) {
         navigate(`@${name}`)
       }}>
         <input required name="name" className="search-input" autoCapitalize="none" placeholder="@username"
-          aria-label="Friend’s username" pattern="@?[a-zA-Z0-9_\-]{3,32}" />
+          aria-label="Friend’s username" pattern={'@?' + usernamePattern} />
         <button className="button button-primary">Find builder</button>
       </form>
       {group('Friend requests', 'received')}

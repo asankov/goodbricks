@@ -1,3 +1,4 @@
+import { validUsername } from '../src/lib/username'
 import { randomBytes, createHash, scryptSync, timingSafeEqual } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 
@@ -57,7 +58,7 @@ export async function authenticate(request: Request, db: D1Database, path: strin
   const body = await request.json<{ username?: string, password?: string }>().catch(() => null)
   const username = typeof body?.username === 'string' ? body.username.trim().toLowerCase() : ''
   const password = body?.password
-  if (!/^[a-z0-9_-]{3,32}$/.test(username) || typeof password !== 'string' ||
+  if (!validUsername.test(username) || typeof password !== 'string' ||
       password.length < 12 || password.length > 128) {
     return json({ error: 'Use a valid username and a password of 12–128 characters.' }, 400)
   }

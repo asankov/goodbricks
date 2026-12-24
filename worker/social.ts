@@ -1,3 +1,4 @@
+import { profileApiPath } from '../src/lib/username'
 import { partners } from './partners'
 import { json } from './auth'
 import type { BuildItem } from '../src/types'
@@ -10,7 +11,7 @@ const relationships = `SELECT CASE WHEN sender = ?1 THEN recipient ELSE sender E
 
 export async function social(request: Request, db: D1Database, user: User | null) {
   const { pathname, searchParams } = new URL(request.url)
-  const profile = pathname.match(/^\/api\/profiles\/([a-z0-9_-]{3,32})$/i)
+  const profile = pathname.match(profileApiPath)
   const read = request.method === 'GET'
   const account = request.headers.get('X-Account-ID')
   if (account !== null && account !== (user?.id ?? '')) return json({ error: 'Account changed. Reload.' }, 401)

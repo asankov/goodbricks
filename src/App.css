@@ -4,67 +4,122 @@
   padding: 28px 0 56px;
 }
 
-.hero-shell,
+.collection-bar,
 .panel,
-.summary-strip,
 .view-switcher {
   animation: rise-in 0.65s ease both;
 }
 
-.hero-shell {
-  position: relative;
-  overflow: hidden;
+.collection-bar {
   display: grid;
-  grid-template-columns: 1.45fr 1fr;
-  gap: 28px;
-  padding: 36px;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: clamp(16px, 3vw, 48px);
+  padding: 16px 24px;
+  color: var(--paper);
+  background: linear-gradient(110deg, #c92129, #d52b20);
   border: 4px solid var(--ink);
-  border-radius: 32px;
-  background:
-    radial-gradient(circle at top right, rgba(255, 221, 74, 0.95), transparent 32%),
-    radial-gradient(circle at left bottom, rgba(14, 131, 255, 0.2), transparent 28%),
-    linear-gradient(135deg, var(--lego-red), #ff5c47);
-  box-shadow: var(--shadow-strong);
+  border-radius: 24px;
+  box-shadow: var(--shadow-soft);
 }
 
-.hero-shell::after {
+.collection-title,
+.export-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.collection-title h1 {
+  font-size: clamp(1.45rem, 2.2vw, 2rem);
+}
+
+.collection-brick {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  margin: 4px 3px 0 0;
+  background: var(--lego-yellow);
+  border: 3px solid var(--ink);
+  border-radius: 5px;
+  box-shadow: inset 0 -4px #f4a91c;
+  transform: rotate(-9deg);
+}
+
+.collection-brick::before,
+.collection-brick::after {
   content: '';
   position: absolute;
-  inset: 16px;
-  border: 2px dashed rgba(255, 255, 255, 0.32);
-  border-radius: 24px;
-  pointer-events: none;
+  top: -10px;
+  left: 2px;
+  width: 8px;
+  height: 4px;
+  background: var(--lego-yellow);
+  border: 3px solid var(--ink);
+  border-radius: 4px 4px 0 0;
 }
 
-.hero-copy {
-  position: relative;
-  z-index: 1;
+.collection-brick::after {
+  left: 18px;
+}
+
+.collection-stats {
   display: grid;
-  gap: 18px;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0;
+  text-align: center;
 }
 
-.eyebrow,
+.collection-stats div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: center;
+  border-left: 2px solid #ffffff47;
+}
+
+.collection-stats dt {
+  font-size: .88rem;
+  font-weight: 800;
+}
+
+.collection-stats dd {
+  margin: 0;
+  font: 600 1.8rem/1.1 var(--font-display);
+  overflow-wrap: anywhere;
+}
+
+.export-button {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.panel-header.collection-tools {
+  align-items: center;
+}
+
+.collection-tools h2 {
+  margin: 0;
+  font-size: clamp(1.8rem, 3vw, 2.4rem);
+}
+
 .panel-kicker {
   width: fit-content;
   padding: 8px 14px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  color: var(--paper);
+  background: #c1e6ff;
+  color: var(--ink);
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   font-size: 0.78rem;
 }
 
-.hero-text,
 .panel-copy {
   max-width: 58ch;
-  color: rgba(255, 251, 234, 0.9);
+  color: var(--muted);
   font-size: 1.04rem;
 }
 
-.hero-actions,
 .card-actions,
 .inline-actions,
 .chip-row {
@@ -73,76 +128,6 @@
   gap: 12px;
 }
 
-.hero-showcase {
-  position: relative;
-  min-height: 280px;
-}
-
-.brick-card {
-  position: absolute;
-  display: grid;
-  gap: 10px;
-  min-width: 170px;
-  padding: 18px;
-  border-radius: 24px;
-  border: 4px solid var(--ink);
-  box-shadow: var(--shadow-strong);
-  color: var(--ink);
-  font-family: var(--font-display);
-  animation: float-brick 4.2s ease-in-out infinite;
-}
-
-.brick-card span {
-  font-size: 0.95rem;
-}
-
-.brick-card strong {
-  font-size: clamp(2.4rem, 4vw, 4rem);
-  line-height: 1;
-}
-
-.brick-card::before {
-  content: '';
-  position: absolute;
-  top: -12px;
-  left: 22px;
-  width: 42px;
-  height: 18px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.35);
-  box-shadow:
-    56px 0 0 rgba(255, 255, 255, 0.35),
-    112px 0 0 rgba(255, 255, 255, 0.35);
-}
-
-.brick-card-red {
-  top: 12px;
-  left: 8px;
-  background: var(--lego-yellow);
-}
-
-.brick-card-yellow {
-  top: 88px;
-  right: 30px;
-  background: #fff4bf;
-  animation-delay: 0.35s;
-}
-
-.brick-card-blue {
-  bottom: 6px;
-  left: 90px;
-  background: #76c5ff;
-  animation-delay: 0.7s;
-}
-
-.summary-strip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  margin: 22px 0;
-}
-
-.stat-card,
 .view-switcher,
 .panel,
 .board-column,
@@ -153,29 +138,6 @@
 .empty-state {
   border: 4px solid var(--ink);
   box-shadow: var(--shadow-soft);
-}
-
-.stat-card {
-  padding: 18px 20px;
-  border-radius: 24px;
-  background: rgba(255, 250, 235, 0.92);
-  display: grid;
-  gap: 10px;
-}
-
-.stat-card span {
-  color: var(--muted);
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: 0.74rem;
-}
-
-.stat-card strong {
-  font-size: clamp(1.8rem, 3vw, 2.6rem);
-  line-height: 1;
-  font-family: var(--font-display);
-  color: var(--ink);
 }
 
 .view-switcher {
@@ -247,7 +209,6 @@
   align-items: center;
 }
 
-.panel-header h2,
 .dialog-header h2 {
   margin-top: 12px;
 }
@@ -640,16 +601,10 @@
 }
 
 @media (max-width: 1120px) {
-  .hero-shell,
   .board-grid,
   .wishlist-grid,
-  .summary-strip,
   .result-card {
     grid-template-columns: 1fr;
-  }
-
-  .hero-showcase {
-    min-height: 340px;
   }
 
   .set-card.is-collapsed {
@@ -663,7 +618,6 @@
     padding-top: 16px;
   }
 
-  .hero-shell,
   .panel,
   .search-dialog {
     padding: 20px;
@@ -684,30 +638,48 @@
     min-height: 0;
   }
 
-  .brick-card {
-    min-width: 150px;
-  }
-
-  .brick-card-red {
-    left: 0;
-  }
-
-  .brick-card-yellow {
-    right: 0;
-  }
-
-  .brick-card-blue {
-    left: 48px;
+  .collection-tools .panel-actions {
+    justify-content: flex-start;
   }
 }
 
-@keyframes float-brick {
-  0%,
-  100% {
-    transform: translateY(0) rotate(0deg);
+@media (max-width: 860px) {
+  .collection-bar {
+    grid-template-columns: 1fr auto;
+    gap: 12px;
+    padding: 12px;
   }
-  50% {
-    transform: translateY(-8px) rotate(-1deg);
+
+  .collection-stats {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .collection-stats div:first-child {
+    border-left: 0;
+  }
+
+  .collection-stats dt {
+    font-size: clamp(.7rem, 2.5vw, .88rem);
+  }
+
+  .collection-stats dd {
+    font-size: 1.4rem;
+  }
+
+  .button.export-button {
+    padding: 9px 12px;
+  }
+}
+
+@media (max-width: 430px) {
+  .collection-brick {
+    display: none;
+  }
+
+  .collection-stats div {
+    justify-content: flex-end;
   }
 }
 

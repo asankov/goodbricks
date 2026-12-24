@@ -114,11 +114,6 @@
 .stage.progress { background: #fff1a1; }
 .stage.done { background: #c1e6ff; }
 
-.social .panel-kicker {
-  color: var(--ink);
-  background: #c1e6ff;
-}
-
 .social [role="alert"] {
   color: #aa121b;
 }

@@ -1,3 +1,4 @@
+import { usernamePattern } from './lib/username'
 import { useRef, useState, type FormEvent } from 'react'
 import { authenticate, type Session } from './lib/useCollection'
 
@@ -60,8 +61,8 @@ export function AccountBar({ user, hasSets, dirty, onChange }: Props) {
               <label className="notes-field">
                 Username
                 <input className="search-input" name="username" required autoComplete="username"
-                  pattern="[a-zA-Z0-9_\-]{3,32}" maxLength={32} autoCapitalize="none" />
-                {signup && <small>3–32 letters, numbers, underscores or hyphens.</small>}
+                  pattern={usernamePattern} maxLength={32} autoCapitalize="none" />
+                {signup && <small>3–32 letters, numbers, underscores or hyphens. Single dots are allowed between characters.</small>}
               </label>
               <label className="notes-field">
                 Password

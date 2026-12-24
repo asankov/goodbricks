@@ -1,3 +1,4 @@
+import { profilePath } from '../src/lib/username'
 import { social } from './social'
 import { isSnapshot } from '../src/lib/collection'
 import { searchLegoSets } from './catalog'
@@ -38,7 +39,7 @@ export default {
   async fetch(request, env) {
     try {
       const { pathname: path, searchParams } = new URL(request.url)
-      if (/^\/@[a-z0-9_-]+\/?$/i.test(path)) {
+      if (profilePath.test(path)) {
         return env.ASSETS.fetch(new Request(new URL('/', request.url), request))
       }
       if (!path.startsWith('/api/')) return env.ASSETS.fetch(request)
