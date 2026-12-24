@@ -1,0 +1,150 @@
+.view-switcher {
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+  border-radius: 30px;
+}
+
+.view-tab {
+  white-space: nowrap;
+  padding: 10px 16px;
+}
+
+.build-status {
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  padding: 6px 12px;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+}
+
+.social {
+  max-width: 760px;
+  margin: auto;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.social.profile {
+  max-width: 1160px;
+}
+
+.social h1 {
+  margin-top: 12px;
+  color: var(--ink);
+  font-size: clamp(2rem, 5vw, 3.6rem);
+}
+
+.social a, .account-bar a {
+  font-weight: 800;
+  text-underline-offset: 3px;
+}
+
+.social > button {
+  justify-self: start;
+}
+
+.find-builder, .friend-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.find-builder input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.friend-row {
+  border-top: 2px solid #e8dfc9;
+  margin-top: 14px;
+  padding-top: 14px;
+}
+
+.friend-row a {
+  margin-right: auto;
+}
+
+.profile-sets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 16px;
+}
+
+.social article {
+  padding: 18px;
+  background: white;
+  border-radius: 22px;
+  border: 3px solid var(--ink);
+  box-shadow: 0 5px 0 #1e1f2c18;
+}
+
+.social article img {
+  width: 100%;
+  height: 190px;
+  object-fit: contain;
+  margin: 14px 0;
+}
+
+.social .post img {
+  height: clamp(180px, 32vw, 350px);
+}
+
+.post time {
+  display: block;
+  color: var(--muted);
+  font-size: .9rem;
+  margin-bottom: 14px;
+}
+
+.social article h3 {
+  margin: 6px 0;
+  line-height: 1.15;
+}
+
+.stage {
+  display: inline-block;
+  background: #ffe1ce;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-weight: 800;
+}
+
+.stage.progress { background: #fff1a1; }
+.stage.done { background: #c1e6ff; }
+
+.social .panel-kicker {
+  color: var(--ink);
+  background: #c1e6ff;
+}
+
+.social [role="alert"] {
+  color: #aa121b;
+}
+
+.shared-sets {
+  margin-bottom: 20px;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.shared-sets .friend-row > div {
+  flex: 1 1 280px;
+}
+
+.partner-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+  border-radius: 16px;
+  background: #dcedff;
+  padding: 10px 14px;
+}
+
+.partner-link button {
+  padding: 6px 12px;
+}

@@ -1,3 +1,4 @@
+import { social } from './social'
 import { isSnapshot } from '../src/lib/collection'
 import { searchLegoSets } from './catalog'
 import { authenticate, currentUser, json } from './auth'
@@ -37,6 +38,9 @@ export default {
   async fetch(request, env) {
     try {
       const { pathname: path, searchParams } = new URL(request.url)
+      if (/^\/@[a-z0-9_-]+\/?$/i.test(path)) {
+        return env.ASSETS.fetch(new Request(new URL('/', request.url), request))
+      }
       if (!path.startsWith('/api/')) return env.ASSETS.fetch(request)
       if (request.method !== 'GET' &&
           request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') {
@@ -60,8 +64,8 @@ export default {
       if (['/api/register', '/api/login', '/api/logout'].includes(path)) {
         return await authenticate(request, env.DB, path)
       }
-      if (path !== '/api/collection') return json({ error: 'Not found' }, 404)
       const user = await currentUser(request, env.DB)
+      if (path !== '/api/collection') return await social(request, env.DB, user)
       if (!user) return json({ error: 'Login required' }, 401)
       return await collection(request, env.DB, user)
     } catch (error) {

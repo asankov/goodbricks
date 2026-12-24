@@ -34,7 +34,7 @@ export function AccountBar({ user, hasSets, dirty, onChange }: Props) {
   return (
     <div className="account-bar">
       <strong>Goodbricks</strong>
-      <span>{user ? `@${user.username}` : 'Saved on this device'}</span>
+      <span>{user ? <a href={'/@' + user.username}>@{user.username}</a> : 'Saved on this device'}</span>
       {user ? (
         <>
           {error && <span role="alert">{error}</span>}
@@ -45,7 +45,9 @@ export function AccountBar({ user, hasSets, dirty, onChange }: Props) {
       ) : (
         <>
           <button className="button button-ghost" disabled={dirty}
-            onClick={() => dialog.current?.showModal()}>Log in</button>
+            onClick={() => { setSignup(false); dialog.current?.showModal() }}>Log in</button>
+          <button className="button button-primary" disabled={dirty}
+            onClick={() => { setSignup(true); dialog.current?.showModal() }}>Create account</button>
           <dialog ref={dialog} className="account-dialog" aria-labelledby="account-title"
             onCancel={event => { if (busy) event.preventDefault() }}>
             <form onSubmit={submit}>
@@ -54,7 +56,7 @@ export function AccountBar({ user, hasSets, dirty, onChange }: Props) {
                 <button type="button" className="dialog-close" disabled={busy}
                   onClick={() => dialog.current?.close()} aria-label="Close">×</button>
               </div>
-              <p>Save your builds and wishlist across devices.</p>
+              <p>Friends can see your build board and finished sets. Notes stay private. Share wishlist sets by invitation.</p>
               <label className="notes-field">
                 Username
                 <input className="search-input" name="username" required autoComplete="username"

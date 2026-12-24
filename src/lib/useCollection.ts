@@ -70,12 +70,29 @@ export async function authenticate(action: 'login' | 'register' | 'logout', form
 }
 
 export function useCollection({ user, snapshot }: Session) {
+  const [remoteRevision, setRemoteRevision] = useState(snapshot.revision)
   const [saved, setSaved] = useState(snapshot)
   const [builds, setBuilds] = useState(snapshot.builds)
   const [wishlist, setWishlist] = useState(snapshot.wishlist)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<'conflict' | 'too-large' | 'failed' | 'expired' | null>(null)
   const dirty = saved.builds !== builds || saved.wishlist !== wishlist
+
+  // Partner status changes advance the owner's revision. Never replace local edits.
+  useEffect(() => {
+    if (!user || dirty || saving || error || remoteRevision <= saved.revision) return
+    const controller = new AbortController()
+    loadCollection(controller.signal).then(latest => {
+      if (controller.signal.aborted) return
+      if (latest.user?.id !== user.id) return setError('expired')
+      setSaved(latest.snapshot)
+      setBuilds(latest.snapshot.builds)
+      setWishlist(latest.snapshot.wishlist)
+    }).catch(() => {
+      if (!controller.signal.aborted) setError('failed')
+    })
+    return () => controller.abort()
+  }, [dirty, saving, error, remoteRevision, saved.revision, user])
 
   useEffect(() => {
     if (!dirty) return
@@ -118,5 +135,5 @@ export function useCollection({ user, snapshot }: Session) {
     return () => window.clearTimeout(timer)
   }, [builds, wishlist, saved, dirty, saving, error, user])
 
-  return { builds, wishlist, setBuilds, setWishlist, dirty, error, retry: () => setError(null) }
+  return { builds, wishlist, setRemoteRevision, setBuilds, setWishlist, dirty, error, retry: () => setError(null) }
 }

@@ -15,6 +15,35 @@ tokens in D1. The browser receives a secure HttpOnly cookie. Collections
 belong to generated account IDs. Previous Cloudflare Access email collections
 remain in D1 and are not linked to self-registered accounts.
 
+## Profiles and friends
+
+Each account has a profile at `/@username`. The username is public. By
+default only accepted friends and the owner see the sets on the build board.
+Use **My profile** to make those sets public or switch back to friends only.
+Notes stay private. Wishlist items are shared only by invitation.
+
+Open **Friends** and enter an exact username to send a request. This page
+also lists incoming requests, sent requests and accepted friends. **Timeline**
+shows friends’ completed sets, newest first. Moving a build out of Done or
+removing it removes its post. Editing notes leaves the post in place.
+Existing completed sets use their last update time as an approximation
+of completion time. Refresh the timeline to see new activity.
+
+## Building together
+
+Choose **Build together** on a build or wishlist card to invite one friend.
+Pending invitations appear above the board and wishlist. Accepting shares
+the set and lets both builders update its status once it is on the board.
+The owner manages the card and moves wishes to the board. The other
+builder sees the set under **Build together** without needing a duplicate.
+Accepted partners appear on the owner's profile for friends and on the
+owner's timeline posts. Public visitors do not see partner names.
+
+Either person can end the link. Removing a set or ending the friendship
+also ends the link. Open boards and wishlists refresh shared activity
+every 30 seconds and on focus. Simultaneous edits can cause a revision
+conflict, so export unsaved edits before reloading if prompted.
+
 ## Local development
 
 Use Node.js 24 LTS and npm.

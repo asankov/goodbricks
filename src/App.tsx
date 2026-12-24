@@ -16,6 +16,8 @@ import type {
   WishlistPriority,
 } from './types'
 
+import { Partners, PartnerPicker } from './Partners'
+import { Social, type SocialView } from './Social'
 import { AccountBar } from './AccountBar'
 import { guestSession, loadCollection, useCollection, type Session } from './lib/useCollection'
 
@@ -88,8 +90,8 @@ function App() {
 }
 
 function Tracker({ initial, onChange }: { initial: Session, onChange: (session: Session) => void }) {
-  const [view, setView] = useState<View>(() => getViewFromHash())
-  const { builds, wishlist, setBuilds, setWishlist, dirty, error, retry } =
+  const [view, setView] = useState<View | SocialView>(currentView)
+  const { builds, wishlist, setBuilds, setWishlist, setRemoteRevision, dirty, error, retry } =
     useCollection(initial)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchTarget, setSearchTarget] = useState<View>('board')
@@ -99,16 +101,13 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
   )
 
   useEffect(() => {
-    if (!window.location.hash) {
-      window.history.replaceState(null, '', '#board')
+    const sync = () => setView(currentView())
+    window.addEventListener('popstate', sync)
+    window.addEventListener('hashchange', sync)
+    return () => {
+      window.removeEventListener('popstate', sync)
+      window.removeEventListener('hashchange', sync)
     }
-
-    const handleHashChange = () => {
-      setView(getViewFromHash())
-    }
-
-    window.addEventListener('hashchange', handleHashChange)
-    return () => window.removeEventListener('hashchange', handleHashChange)
   }, [])
 
   useEffect(() => {
@@ -127,9 +126,10 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
   const doneCount = builds.filter((item) => item.status === 'done').length
   const inProgressCount = builds.filter((item) => item.status === 'progress').length
 
-  function navigate(nextView: View) {
-    window.location.hash = nextView === 'board' ? '#board' : '#wishlist'
+  function navigate(nextView: View | SocialView) {
+    history.pushState(null, '', nextView.startsWith('@') ? '/' + nextView : '/#' + nextView)
     setView(nextView)
+    window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
   function openSearch(nextTarget: View) {
@@ -250,7 +250,7 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
   function sendWishlistItemToBoard(id: string) {
     const wishlistItem = wishlist.find((item) => item.id === id)
 
-    if (!wishlistItem) {
+    if (!wishlistItem || trackedBuildNumbers.has(wishlistItem.productNumber)) {
       return
     }
 
@@ -260,7 +260,7 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
       }
 
       return [
-        { ...createBuildItem(wishlistItem), notes: wishlistItem.notes },
+        { ...createBuildItem(wishlistItem), id: wishlistItem.id, notes: wishlistItem.notes },
         ...current,
       ]
     })
@@ -287,6 +287,17 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
           <button className="button button-ghost" onClick={exportData}>Export edits</button>
         </div>
       )}
+      <nav className="view-switcher" aria-label="Primary navigation">
+        {(['board', 'wishlist', 'timeline', 'friends'] as const).map(page => (
+          <button key={page} className={`view-tab ${view === page ? 'is-active' : ''}`}
+            aria-current={view === page ? 'page' : undefined} onClick={() => navigate(page)}>
+            {{ board: 'Build Board', wishlist: 'Wishlist', timeline: 'Timeline', friends: 'Friends' }[page]}
+          </button>
+        ))}
+        {initial.user && <button className={`view-tab ${view === '@' + initial.user.username ? 'is-active' : ''}`}
+          onClick={() => navigate(`@${initial.user!.username}`)}>My profile</button>}
+      </nav>
+      {(view === 'board' || view === 'wishlist') && <>
       <header className="hero-shell">
         <div className="hero-copy">
           <span className="eyebrow" role="status">
@@ -294,8 +305,7 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
           </span>
           <h1>Track every LEGO build in one cheerful place.</h1>
           <p className="hero-text">
-            A playful board for your active builds, plus a wishlist page for the
-            sets that still need a spot on the shelf.
+            Track your sets, find friends by username and share finished builds on their timelines.
           </p>
           <div className="hero-actions">
             <button
@@ -348,25 +358,13 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
         <StatCard label="Completed" value={doneCount.toString()} />
       </section>
 
-      <nav className="view-switcher" aria-label="Primary navigation">
-        <button
-          className={`view-tab ${view === 'board' ? 'is-active' : ''}`}
-          type="button"
-          onClick={() => navigate('board')}
-        >
-          Build Board
-        </button>
-        <button
-          className={`view-tab ${view === 'wishlist' ? 'is-active' : ''}`}
-          type="button"
-          onClick={() => navigate('wishlist')}
-        >
-          Wishlist
-        </button>
-      </nav>
+      </>}
 
       <main className="page-shell">
-        {view === 'board' ? (
+        {view !== 'board' && view !== 'wishlist' ? (
+          <Social key={view} view={view} user={initial.user} builds={builds} navigate={navigate} />
+        ) : <Partners onRevision={setRemoteRevision} account={initial.user?.id} dirty={dirty} view={view}>
+          {view === 'board' ? (
           <section className="panel">
             <div className="panel-header">
               <div>
@@ -456,6 +454,7 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
                             isCollapsed={boardCardMode === 'collapsed'}
                             onDragStart={() => setDraggingId(item.id)}
                             onDragEnd={() => setDraggingId(null)}
+                            onStatusChange={moveBuildToColumn}
                             onNotesChange={updateBuildNotes}
                             onRemove={removeBuild}
                           />
@@ -502,6 +501,7 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
                     item={item}
                     onPriorityChange={updateWishlistPriority}
                     onNotesChange={updateWishlistNotes}
+                    onBoard={trackedBuildNumbers.has(item.productNumber)}
                     onMoveToBoard={sendWishlistItemToBoard}
                     onRemove={removeWishlistItem}
                   />
@@ -509,7 +509,8 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
               </div>
             )}
           </section>
-        )}
+          )}
+        </Partners>}
       </main>
 
       <SearchDialog
@@ -527,6 +528,7 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
 
 interface BuildCardProps {
   item: BuildItem
+  onStatusChange: (id: string, status: BuildColumnId) => void
   isCollapsed: boolean
   onDragStart: () => void
   onDragEnd: () => void
@@ -537,6 +539,7 @@ interface BuildCardProps {
 function BuildCard({
   item,
   isCollapsed,
+  onStatusChange,
   onDragStart,
   onDragEnd,
   onNotesChange,
@@ -580,6 +583,11 @@ function BuildCard({
           )}
         </div>
 
+        <PartnerPicker product={item.productNumber} />
+        <select className="build-status" aria-label={`Status of ${item.title}`} value={item.status}
+          onChange={event => onStatusChange(item.id, event.target.value as BuildColumnId)}>
+          {BOARD_COLUMNS.map(column => <option key={column.id} value={column.id}>{column.title}</option>)}
+        </select>
         {isCollapsed ? null : (
           <>
             <dl className="meta-grid">
@@ -618,6 +626,7 @@ interface WishlistCardProps {
   item: WishlistItem
   onPriorityChange: (id: string, priority: WishlistPriority) => void
   onNotesChange: (id: string, notes: string) => void
+  onBoard: boolean
   onMoveToBoard: (id: string) => void
   onRemove: (id: string) => void
 }
@@ -626,6 +635,7 @@ function WishlistCard({
   item,
   onPriorityChange,
   onNotesChange,
+  onBoard,
   onMoveToBoard,
   onRemove,
 }: WishlistCardProps) {
@@ -661,6 +671,7 @@ function WishlistCard({
           </div>
         </dl>
 
+        <PartnerPicker product={item.productNumber} />
         <label className="notes-field">
           <span>Priority</span>
           <select
@@ -691,9 +702,10 @@ function WishlistCard({
           <button
             className="button button-secondary"
             type="button"
+            disabled={onBoard}
             onClick={() => onMoveToBoard(item.id)}
           >
-            Move to Board
+            {onBoard ? 'Already on board' : 'Move to Board'}
           </button>
           <button
             className="button button-danger"
@@ -1091,7 +1103,11 @@ function readBoardCardMode(): BoardCardMode {
   return storedMode === 'collapsed' ? 'collapsed' : 'expanded'
 }
 
-function getViewFromHash(): View {
+function currentView(): View | SocialView {
+  const match = location.pathname.match(/^\/@([a-z0-9_-]+)\/?$/i)
+  if (match) return `@${match[1].toLowerCase()}`
+  if (location.hash === '#timeline') return 'timeline'
+  if (location.hash === '#friends') return 'friends'
   return window.location.hash === '#wishlist' ? 'wishlist' : 'board'
 }
 
