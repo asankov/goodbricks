@@ -744,3 +744,37 @@
 .account-dialog [role="alert"] {
   color: #aa121b;
 }
+
+.view-tab[aria-label="Wishlist"],
+.wishlist-star {
+  display: inline-grid;
+  place-items: center;
+  padding: 10px;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.view-tab[aria-label="Wishlist"].is-active {
+  background: var(--ink);
+  color: var(--lego-yellow);
+}
+
+.wishlist-star:enabled:hover {
+  background: #fff1a1;
+}
+
+.wishlist-star:disabled {
+  cursor: default;
+}
+
+.card-actions .build-status {
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  padding: 8px 12px;
+  background: white;
+  font: inherit;
+  color: var(--ink);
+}

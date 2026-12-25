@@ -224,12 +224,18 @@ test('linked wishes become shared builds with limited partner access', async () 
   const finish = { action: 'status', status: 'done', id }
   await api('partners', finish, 409)
   await api('partners', { action: 'accept', id })
+  const accepted = (await api('partners')).links
+  assert.deepEqual(accepted, [{
+    id, accepted: 1, outgoing: 0, username: 'host', list: 'wishlist', status: null,
+    product: '123', title: item.title, imageUrl: item.imageUrl, pieceCount: item.pieceCount,
+  }])
   await api('partners', finish, 409)
   await auth('login', 'host')
   await request({ ...empty, revision: 1, builds: [{ ...built, status: 'todo' }] })
   await auth('login', 'second')
-  assert.equal((await api('partners')).links[0].list, 'builds')
+  assert.deepEqual((await api('partners')).links, [{ ...accepted[0], list: 'builds', status: 'todo' }])
   await api('partners', finish)
+  assert.equal((await api('partners')).links[0].status, 'done')
   assert.equal((await api('timeline')).posts[0].partner, 'second')
   assert.equal((await api('profiles/host')).builds[0].partner, 'second')
   await auth('login', 'host')

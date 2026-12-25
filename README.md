@@ -35,7 +35,8 @@ Choose **Build together** on a build or wishlist card to invite one friend.
 Pending invitations appear above the board and wishlist. Accepting shares
 the set and lets both builders update its status once it is on the board.
 The owner manages the card and moves wishes to the board. The other
-builder sees the set under **Build together** without needing a duplicate.
+builder sees a shared card in the matching column or wishlist. Shared cards
+count toward collection totals but stay out of personal exports.
 Accepted partners appear on the owner's profile for friends and on the
 owner's timeline posts. Public visitors do not see partner names.
 

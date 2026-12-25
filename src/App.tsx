@@ -17,7 +17,8 @@ import type {
   WishlistPriority,
 } from './types'
 
-import { Partners, PartnerPicker } from './Partners'
+import { usePartners } from './lib/usePartners'
+import { Partners, PartnerPicker, SharedCard } from './Partners'
 import { Social, type SocialView } from './Social'
 import { AccountBar } from './AccountBar'
 import { guestSession, loadCollection, useCollection, type Session } from './lib/useCollection'
@@ -94,8 +95,10 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
   const [view, setView] = useState<View | SocialView>(currentView)
   const { builds, wishlist, setBuilds, setWishlist, setRemoteRevision, dirty, error, retry } =
     useCollection(initial)
+  const partners = usePartners(initial.user?.id, dirty,
+    view === 'board' || view === 'wishlist' ? view : undefined, setRemoteRevision)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [searchTarget, setSearchTarget] = useState<View>('board')
+  const [searchTarget, setSearchTarget] = useState<BuildColumnId | 'wishlist'>('todo')
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [boardCardMode, setBoardCardMode] = useState<BoardCardMode>(() =>
     readBoardCardMode(),
@@ -120,12 +123,14 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
     wishlist.map((item) => item.productNumber),
   )
 
-  const totalTrackedSets = builds.length + wishlist.length
+  const allBuilds = [...builds, ...partners.builds]
+  const allWishes = [...wishlist, ...partners.wishlist]
+  const totalTrackedSets = allBuilds.length + allWishes.length
   const totalTrackedPieces =
-    builds.reduce((sum, item) => sum + item.pieceCount, 0) +
-    wishlist.reduce((sum, item) => sum + item.pieceCount, 0)
-  const doneCount = builds.filter((item) => item.status === 'done').length
-  const inProgressCount = builds.filter((item) => item.status === 'progress').length
+    allBuilds.reduce((sum, item) => sum + item.pieceCount, 0) +
+    allWishes.reduce((sum, item) => sum + item.pieceCount, 0)
+  const doneCount = allBuilds.filter((item) => item.status === 'done').length
+  const inProgressCount = allBuilds.filter((item) => item.status === 'progress').length
 
   function navigate(nextView: View | SocialView) {
     history.pushState(null, '', nextView.startsWith('@') ? '/' + nextView : '/#' + nextView)
@@ -133,7 +138,7 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
-  function openSearch(nextTarget: View) {
+  function openSearch(nextTarget: BuildColumnId | 'wishlist') {
     setSearchTarget(nextTarget)
     setSearchOpen(true)
   }
@@ -160,14 +165,14 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
     URL.revokeObjectURL(downloadUrl)
   }
 
-  function addSetToBoard(item: LegoCatalogItem) {
+  function addSetToBoard(item: LegoCatalogItem, status: BuildColumnId) {
     setBuilds((current) => {
       if (current.some((entry) => entry.productNumber === item.productNumber)) {
         return current
       }
 
       return [
-        createBuildItem(item),
+        createBuildItem(item, status),
         ...current,
       ]
     })
@@ -248,7 +253,7 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
     )
   }
 
-  function sendWishlistItemToBoard(id: string) {
+  function sendWishlistItemToBoard(id: string, status: BuildColumnId) {
     const wishlistItem = wishlist.find((item) => item.id === id)
 
     if (!wishlistItem || trackedBuildNumbers.has(wishlistItem.productNumber)) {
@@ -261,7 +266,7 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
       }
 
       return [
-        { ...createBuildItem(wishlistItem), id: wishlistItem.id, notes: wishlistItem.notes },
+        { ...createBuildItem(wishlistItem, status), id: wishlistItem.id, notes: wishlistItem.notes },
         ...current,
       ]
     })
@@ -291,8 +296,11 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
       <nav className="view-switcher" aria-label="Primary navigation">
         {(['board', 'wishlist', 'timeline', 'friends'] as const).map(page => (
           <button key={page} className={`view-tab ${view === page ? 'is-active' : ''}`}
+            aria-label={page === 'wishlist' ? 'Wishlist' : undefined}
+            title={page === 'wishlist' ? 'Wishlist' : undefined}
             aria-current={view === page ? 'page' : undefined} onClick={() => navigate(page)}>
-            {{ board: 'Build Board', wishlist: 'Wishlist', timeline: 'Timeline', friends: 'Friends' }[page]}
+            {page === 'wishlist' ? <WishlistStar filled={view === page} /> :
+              { board: 'Build Board', timeline: 'Timeline', friends: 'Friends' }[page]}
           </button>
         ))}
         {initial.user && <button className={`view-tab ${view === '@' + initial.user.username ? 'is-active' : ''}`}
@@ -326,7 +334,7 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
       <main className="page-shell">
         {view !== 'board' && view !== 'wishlist' ? (
           <Social key={view} view={view} user={initial.user} builds={builds} navigate={navigate} />
-        ) : <Partners onRevision={setRemoteRevision} account={initial.user?.id} dirty={dirty} view={view}>
+        ) : <Partners controls={partners.controls} error={partners.error} refresh={partners.refresh}>
           {view === 'board' ? (
           <section className="panel">
             <div className="panel-header collection-tools">
@@ -355,7 +363,7 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
                 <button
                   className="button button-primary"
                   type="button"
-                  onClick={() => openSearch('board')}
+                  onClick={() => openSearch('todo')}
                 >
                   + Add a build
                 </button>
@@ -364,7 +372,7 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
 
             <div className="board-grid">
               {BOARD_COLUMNS.map((column) => {
-                const items = builds.filter((item) => item.status === column.id)
+                const items = allBuilds.filter((item) => item.status === column.id)
                 const pieces = items.reduce((sum, item) => sum + item.pieceCount, 0)
 
                 return (
@@ -396,14 +404,16 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
                         <button
                           className="button button-ghost"
                           type="button"
-                          onClick={() => openSearch('board')}
+                          onClick={() => openSearch(column.id)}
                         >
                           Add one
                         </button>
                       </div>
                     ) : (
                       <div className="column-cards">
-                        {items.map((item) => (
+                        {items.map((item) => 'product' in item ? (
+                          <SharedCard key={'shared-' + item.id} link={item} collapsed={boardCardMode === 'collapsed'} />
+                        ) : (
                           <BuildCard
                             key={item.id}
                             item={item}
@@ -435,7 +445,7 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
               </button>
             </div>
 
-            {wishlist.length === 0 ? (
+            {allWishes.length === 0 ? (
               <EmptyState
                 title="Your wishlist is wide open."
                 copy="Search the LEGO catalog and start collecting ideas for your next build spree."
@@ -444,7 +454,9 @@ function Tracker({ initial, onChange }: { initial: Session, onChange: (session: 
               />
             ) : (
               <div className="wishlist-grid">
-                {wishlist.map((item) => (
+                {allWishes.map((item) => 'product' in item ? (
+                  <SharedCard key={'shared-' + item.id} link={item} />
+                ) : (
                   <WishlistCard
                     key={item.id}
                     item={item}
@@ -576,7 +588,7 @@ interface WishlistCardProps {
   onPriorityChange: (id: string, priority: WishlistPriority) => void
   onNotesChange: (id: string, notes: string) => void
   onBoard: boolean
-  onMoveToBoard: (id: string) => void
+  onMoveToBoard: (id: string, status: BuildColumnId) => void
   onRemove: (id: string) => void
 }
 
@@ -648,14 +660,8 @@ function WishlistCard({
         </label>
 
         <div className="card-actions">
-          <button
-            className="button button-secondary"
-            type="button"
-            disabled={onBoard}
-            onClick={() => onMoveToBoard(item.id)}
-          >
-            {onBoard ? 'Already on board' : 'Move to Board'}
-          </button>
+          <BoardAction title={item.title} onBoard={onBoard} initialStatus="todo"
+            move onSubmit={status => onMoveToBoard(item.id, status)} />
           <button
             className="button button-danger"
             type="button"
@@ -669,13 +675,42 @@ function WishlistCard({
   )
 }
 
+function WishlistStar({ filled }: { filled: boolean }) {
+  return <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"
+    fill={filled ? 'var(--lego-yellow)' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+    <path d="M12 2 15 8.5 22 9.5 17 14.5 18.2 22 12 18.4 5.8 22 7 14.5 2 9.5 9 8.5Z" />
+  </svg>
+}
+
+type BoardActionProps = {
+  title: string
+  onBoard: boolean
+  initialStatus: BuildColumnId
+  move?: boolean
+  onSubmit: (status: BuildColumnId) => void
+}
+
+function BoardAction({ title, onBoard, initialStatus, move, onSubmit }: BoardActionProps) {
+  const [status, setStatus] = useState(initialStatus)
+  return <>
+    {!onBoard && <select className="build-status" aria-label={'Board column for ' + title}
+      value={status} onChange={event => setStatus(event.target.value as BuildColumnId)}>
+      {BOARD_COLUMNS.map(column => <option key={column.id} value={column.id}>{column.title}</option>)}
+    </select>}
+    <button className={move ? 'button button-secondary' : 'button button-primary'} type="button" disabled={onBoard}
+      onClick={() => onSubmit(status)}>
+      {onBoard ? 'Already on board' : move ? 'Move to Board' : 'Add to board'}
+    </button>
+  </>
+}
+
 interface SearchDialogProps {
   isOpen: boolean
-  target: View
+  target: BuildColumnId | 'wishlist'
   trackedBuildNumbers: Set<string>
   trackedWishlistNumbers: Set<string>
   onClose: () => void
-  onAddToBoard: (item: LegoCatalogItem) => void
+  onAddToBoard: (item: LegoCatalogItem, status: BuildColumnId) => void
   onAddToWishlist: (item: LegoCatalogItem) => void
 }
 
@@ -872,7 +907,7 @@ function SearchDialog({
         <div className="dialog-header">
           <div>
             <p className="panel-kicker">
-              {target === 'board' ? 'Find a new build' : 'Find a future build'}
+              {target !== 'wishlist' ? 'Find a new build' : 'Find a future build'}
             </p>
             <h2 id="search-title">Search the LEGO catalog</h2>
             <p className="panel-copy">
@@ -935,6 +970,7 @@ function SearchDialog({
           {resultItems.map((item) => {
             const onBoard = trackedBuildNumbers.has(item.productNumber)
             const onWishlist = trackedWishlistNumbers.has(item.productNumber)
+            const wishlistLabel = onWishlist ? 'On wishlist' : 'Add to wishlist'
 
             return (
               <article key={item.productNumber} className="result-card">
@@ -963,21 +999,13 @@ function SearchDialog({
                     </div>
                   </dl>
                   <div className="card-actions">
-                    <button
-                      className="button button-primary"
-                      type="button"
-                      disabled={onBoard}
-                      onClick={() => onAddToBoard(item)}
-                    >
-                      {onBoard ? 'Already on board' : 'Add to board'}
-                    </button>
-                    <button
-                      className="button button-secondary"
-                      type="button"
-                      disabled={onWishlist}
-                      onClick={() => onAddToWishlist(item)}
-                    >
-                      {onWishlist ? 'Already wished' : 'Add to wishlist'}
+                    <BoardAction title={item.title} onBoard={onBoard}
+                      initialStatus={target === 'wishlist' ? 'todo' : target}
+                      onSubmit={status => onAddToBoard(item, status)} />
+                    <button className="wishlist-star" type="button" disabled={onWishlist}
+                      aria-label={wishlistLabel + ' · ' + item.title} title={wishlistLabel}
+                      onClick={() => onAddToWishlist(item)}>
+                      <WishlistStar filled={onWishlist} />
                     </button>
                   </div>
                 </div>
@@ -1009,13 +1037,13 @@ function EmptyState({ title, copy, actionLabel, onAction }: EmptyStateProps) {
   )
 }
 
-function createBuildItem(item: LegoCatalogItem) {
+function createBuildItem(item: LegoCatalogItem, status: BuildColumnId) {
   const timestamp = new Date().toISOString()
 
   return {
     ...item,
     id: crypto.randomUUID(),
-    status: 'todo' as BuildColumnId,
+    status,
     notes: '',
     addedAt: timestamp,
     updatedAt: timestamp,

@@ -10,6 +10,7 @@ export async function partners(request: Request, db: D1Database, userId: string)
       db.prepare(`SELECT username FROM (${friends}) ORDER BY username`).bind(userId),
       db.prepare(`SELECT p.id, p.list, p.product, p.accepted, p.host = ?1 AS outgoing,
           u.username, item.value ->> '$.title' AS title,
+          item.value ->> '$.imageUrl' AS imageUrl, item.value ->> '$.pieceCount' AS pieceCount,
           CASE WHEN p.list = 'builds' THEN item.value ->> '$.status' END AS status
         FROM partners p JOIN users u ON u.id = CASE WHEN p.host = ?1 THEN p.guest ELSE p.host END
         JOIN collections c ON c.owner = 'user:' || p.host
